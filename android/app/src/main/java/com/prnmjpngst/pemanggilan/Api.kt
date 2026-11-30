@@ -17,6 +17,8 @@ data class VehicleDto(
     val calledCount: Int = 0,
     val lastCalledAt: String? = null,
     val createdAt: String? = null,
+    val playRequestedAt: String? = null,
+    val playedAt: String? = null,
 )
 
 data class MetaResponse(
@@ -29,6 +31,19 @@ data class ListResponse(
     val headers: List<String> = emptyList(),
     val lastSync: String? = null,
     val items: List<VehicleDto> = emptyList(),
+)
+
+data class CommandDto(
+    val id: String,
+    val type: String? = null,
+    val plate: String? = null,
+    val gagal: Boolean = false,
+    val createdAt: String? = null,
+    val doneAt: String? = null,
+)
+
+data class CommandsResponse(
+    val commands: List<CommandDto> = emptyList(),
 )
 
 data class IngestResponse(
@@ -54,6 +69,15 @@ interface PemanggilanApi {
 
     @POST("api/vehicles/{id}/done")
     suspend fun done(@Path("id") id: String, @retrofit2.http.Query("apiKey") apiKey: String? = null): Response<Map<String, Any>>
+
+    @POST("api/vehicles/{id}/played")
+    suspend fun played(@Path("id") id: String, @retrofit2.http.Query("apiKey") apiKey: String? = null): Response<Map<String, Any>>
+
+    @GET("api/commands")
+    suspend fun commands(@Query("pending") pending: String? = null, @Query("apiKey") apiKey: String? = null): Response<CommandsResponse>
+
+    @POST("api/commands/{id}/done")
+    suspend fun commandDone(@Path("id") id: String, @retrofit2.http.Query("apiKey") apiKey: String? = null): Response<Map<String, Any>>
 }
 
 fun createApi(baseUrl: String, apiKey: String): PemanggilanApi {

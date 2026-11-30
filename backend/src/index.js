@@ -10,12 +10,15 @@ const DATA_FILE = process.env.DATA_FILE || path.resolve(process.cwd(), 'data', '
 
 fs.mkdirSync(path.dirname(DATA_FILE), { recursive: true });
 if (!fs.existsSync(DATA_FILE)) {
-  fs.writeFileSync(DATA_FILE, JSON.stringify({ headers: [], rows: {}, order: [], lastSync: null }, null, 2));
+  fs.writeFileSync(DATA_FILE, JSON.stringify({ headers: [], rows: {}, order: [], lastSync: null, commands: [] }, null, 2));
 }
 
 function loadData() {
-  try { return JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')); }
-  catch { return { headers: [], rows: {}, order: [], lastSync: null }; }
+  try {
+    const d = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
+    if (!Array.isArray(d.commands)) d.commands = [];
+    return d;
+  } catch { return { headers: [], rows: {}, order: [], lastSync: null, commands: [] }; }
 }
 function saveData(d) { fs.writeFileSync(DATA_FILE, JSON.stringify(d, null, 2)); }
 
@@ -30,7 +33,13 @@ const app = express();
 app.use(cors());
 app.use(express.json({ limit: '10mb' }));
 
-app.get('/', (req, res) => res.json({ ok: true, service: 'pemanggilan', endpoints: ['/health','/api/meta','/api/vehicles'] }));
+const WEB_DIR = path.resolve(ROOT, 'web');
+app.use(express.static(WEB_DIR));
+app.get('/', (req, res) => {
+  const idx = path.join(WEB_DIR, 'index.html');
+  if (fs.existsSync(idx)) return res.sendFile(idx);
+  res.json({ ok: true, service: 'pemanggilan', endpoints: ['/health','/api/meta','/api/vehicles'] });
+});
 app.get('/health', (req, res) => res.json({ ok: true, service: 'pemanggilan' }));
 // also under /pemanggilan? handled by path prefix? cloudflared strips? Actually service receives full path /pemanggilan/...
 // We'll support both by mounting routers? Simpler: make all routes work with optional prefix.
@@ -83,6 +92,8 @@ function ingestHandler(req, res) {
       calledCount: existing ? (existing.calledCount || 0) : 0,
       lastCalledAt: existing ? existing.lastCalledAt : null,
       doneAt: existing ? existing.doneAt : null,
+      playRequestedAt: existing ? existing.playRequestedAt : null,
+      playedAt: existing ? existing.playedAt : null,
       createdAt: existing ? existing.createdAt : now,
       updatedAt: now,
     };
@@ -161,9 +172,67 @@ function resetHandler(req, res) {
 }
 app.post(['/pemanggilan/api/vehicles/:id/reset', '/api/vehicles/:id/reset'], auth, resetHandler);
 
+// Request playback of a vehicle (from web app)
+function playReqHandler(req, res) {
+  const d = loadData();
+  const v = d.rows[req.params.id];
+  if (!v) return res.status(404).json({ error: 'not found' });
+  v.playRequestedAt = new Date().toISOString();
+  v.updatedAt = new Date().toISOString();
+  saveData(d);
+  res.json({ ok: true, vehicle: v });
+}
+app.post(['/pemanggilan/api/vehicles/:id/play', '/api/vehicles/:id/play'], auth, playReqHandler);
+
+function playedHandler(req, res) {
+  const d = loadData();
+  const v = d.rows[req.params.id];
+  if (!v) return res.status(404).json({ error: 'not found' });
+  v.playedAt = new Date().toISOString();
+  v.updatedAt = new Date().toISOString();
+  saveData(d);
+  res.json({ ok: true, vehicle: v });
+}
+app.post(['/pemanggilan/api/vehicles/:id/played', '/api/vehicles/:id/played'], auth, playedHandler);
+
+// Commands (for web-triggered test plays)
+app.post(['/pemanggilan/api/commands', '/api/commands'], auth, (req, res) => {
+  const d = loadData();
+  const body = req.body || {};
+  const cmd = {
+    id: 'cmd-' + Math.random().toString(36).slice(2, 10),
+    type: body.type || 'test',
+    plate: body.plate || '',
+    gagal: !!body.gagal,
+    createdAt: new Date().toISOString(),
+    doneAt: null,
+  };
+  d.commands.push(cmd);
+  saveData(d);
+  res.json({ ok: true, command: cmd });
+});
+
+app.get(['/pemanggilan/api/commands', '/api/commands'], auth, (req, res) => {
+  const d = loadData();
+  let cmds = d.commands || [];
+  if (req.query.pending === '1' || req.query.pending === 'true') {
+    cmds = cmds.filter(c => !c.doneAt);
+  }
+  res.json({ commands: cmds });
+});
+
+app.post(['/pemanggilan/api/commands/:id/done', '/api/commands/:id/done'], auth, (req, res) => {
+  const d = loadData();
+  const c = (d.commands || []).find(x => x.id === req.params.id);
+  if (!c) return res.status(404).json({ error: 'not found' });
+  c.doneAt = new Date().toISOString();
+  saveData(d);
+  res.json({ ok: true, command: c });
+});
+
 // Clear all (for testing)
 app.post(['/pemanggilan/api/clear', '/api/clear'], auth, (req, res) => {
-  saveData({ headers: [], rows: {}, order: [], lastSync: null });
+  saveData({ headers: [], rows: {}, order: [], lastSync: null, commands: [] });
   res.json({ ok: true });
 });
 

@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pemanggilan</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; background: #f5f7fb; color: #222; }
+  header { background: #1b4b91; color: #fff; padding: 14px 16px; font-size: 18px; font-weight: 600; }
+  .container { padding: 12px; max-width: 720px; margin: 0 auto; }
+  .card { background: #fff; border-radius: 10px; padding: 12px; margin: 8px 0; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  button { background: #1b4b91; color: #fff; border: none; border-radius: 8px; padding: 8px 12px; cursor: pointer; font-size: 14px; }
+  button.secondary { background: #555; }
+  button.danger { background: #b00020; }
+  button.success { background: #2e7d32; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 12px; margin-left: 6px; }
+  .gagal { background: #f2d6d3; color: #7a1f1f; }
+  .lulus { background: #dcefd8; color: #1f5e24; }
+  .done { background: #efefef; color: #555; }
+  .status { font-size: 12px; color: #666; margin-top: 4px; }
+  #gate { position: fixed; inset: 0; background: rgba(0,0,0,.5); display: flex; align-items: center; justify-content: center; }
+  #gate .box { background: #fff; padding: 20px; border-radius: 10px; width: 90%; max-width: 360px; }
+  #gate input { width: 100%; padding: 8px; margin: 8px 0; box-sizing: border-box; }
+</style>
+</head>
+<body>
+<header>Pemanggilan</header>
+<div class="container">
+  <div id="statusbar" class="status">Memuat...</div>
+  <div class="row">
+    <button onclick="refresh()">Refresh</button>
+    <button class="secondary" onclick="testPlay(false)">Test Loket</button>
+    <button class="secondary" onclick="testPlay(true)">Test Ruang Penguji</button>
+  </div>
+  <div id="list"></div>
+</div>
+
+<div id="gate">
+  <div class="box">
+    <h3>API Key</h3>
+    <input id="keyInput" type="password" placeholder="Masukkan API key">
+    <div class="row">
+      <button onclick="saveKey()">Simpan</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const API = '';
+function getKey(){ return localStorage.getItem('apiKey') || ''; }
+function saveKey(){
+  const v = document.getElementById('keyInput').value.trim();
+  if(!v) return;
+  localStorage.setItem('apiKey', v);
+  document.getElementById('gate').style.display='none';
+  refresh();
+}
+if(getKey()) document.getElementById('gate').style.display='none';
+
+async function api(path, opts={}){
+  const headers = Object.assign({'X-API-Key': getKey(), 'User-Agent':'Pemanggilan-Web'}, opts.headers||{});
+  const res = await fetch(API+path, Object.assign({}, opts, {headers}));
+  if(!res.ok) throw new Error('HTTP '+res.status);
+  return res.json();
+}
+
+function esc(s){ return (s||'').toString().replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+async function refresh(){
+  try {
+    const d = await api('/api/vehicles');
+    document.getElementById('statusbar').textContent = 'Sync: '+(d.lastSync||'-')+' ('+d.items.length+' data)';
+    const pending = d.items.filter(x=>x.status!=='done');
+    const done = d.items.filter(x=>x.status==='done');
+    let html = '';
+    pending.forEach(v=>{
+      const plate = (v.raw && (v.raw['NOMOR KENDARAAN']||v.raw['plate']||v.id)) || v.id;
+      const result = (v.raw && (v.raw['HASIL UJI']||v.raw['result'])) || '';
+      const isGagal = String(result).toUpperCase()==='PANGGIL';
+      const cls = isGagal?'gagal':'lulus';
+      html += `<div class="card">
+        <div><strong>${esc(plate)}</strong> <span class="badge ${cls}">${esc(result)}</span></div>
+        <div class="status">Status: ${esc(v.status)} (called ${v.calledCount}x)</div>
+        <div class="row">
+          <button onclick="play('${esc(v.id)}')">Panggil</button>
+          ${v.status!=='done'?'<button class="success" onclick="done(\''+esc(v.id)+'\')">Selesai</button>':''}
+        </div>
+      </div>`;
+    });
+    if(done.length){
+      html += `<div class="card"><strong>Selesai (${done.length})</strong></div>`;
+      done.forEach(v=>{
+        const plate = (v.raw && (v.raw['NOMOR KENDARAAN']||v.raw['plate']||v.id)) || v.id;
+        const result = (v.raw && (v.raw['HASIL UJI']||v.raw['result'])) || '';
+        html += `<div class="card done">
+          <div><strong>${esc(plate)}</strong> <span class="badge done">${esc(result)}</span></div>
+          <div class="status">Status: ${esc(v.status)}</div>
+        </div>`;
+      });
+    }
+    document.getElementById('list').innerHTML = html || '<div class="card">Tidak ada data</div>';
+  } catch(e){
+    document.getElementById('statusbar').textContent = 'Gagal: '+e.message;
+  }
+}
+
+async function play(id){
+  try { await api('/api/vehicles/'+encodeURIComponent(id)+'/play', {method:'POST'}); alert('Perintah kirim ke perangkat'); }
+  catch(e){ alert('Gagal: '+e.message); }
+}
+async function done(id){
+  try { await api('/api/vehicles/'+encodeURIComponent(id)+'/done', {method:'POST'}); refresh(); }
+  catch(e){ alert('Gagal: '+e.message); }
+}
+async function testPlay(gagal){
+  try {
+    await api('/api/commands', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({type:'test', plate:'N1234YK', gagal})});
+    alert('Test dikirim ke perangkat');
+  } catch(e){ alert('Gagal: '+e.message); }
+}
+
+setInterval(refresh, 10000);
+refresh();
+</script>
+</body>
+</html>

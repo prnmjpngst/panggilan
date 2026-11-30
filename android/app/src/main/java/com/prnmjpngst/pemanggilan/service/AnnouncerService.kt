@@ -62,6 +62,30 @@ class AnnouncerService : Service() {
                 if (resp.isSuccessful) {
                     val items = resp.body()?.items ?: emptyList()
                     val vehicles = items.map { it.toVehicle() }
+                    // Handle web-requested plays
+                    for (v in vehicles) {
+                        if (v.playRequestedAt != null && (v.playedAt == null || v.playRequestedAt > v.playedAt)) {
+                            val plate = v.field(cfg, "plate")
+                            val gagal = isGagal(v, cfg)
+                            val clips = buildClips(plate, gagal)
+                            repeat(cfg.repeatCount.coerceAtLeast(1)) { i ->
+                                AudioPlayer.playSequence(applicationContext, clips)
+                                if (i < cfg.repeatCount - 1) delay(cfg.repeatDelaySec * 1000L)
+                            }
+                            try { api.played(v.id) } catch (_: Exception) {}
+                        }
+                    }
+                    // Handle web test commands
+                    try {
+                        val cmds = api.commands("1").body()?.commands ?: emptyList()
+                        for (c in cmds) {
+                            val plate = c.plate ?: ""
+                            val gagal = c.gagal
+                            val clips = buildClips(plate, gagal)
+                            AudioPlayer.playSequence(applicationContext, clips)
+                            try { api.commandDone(c.id) } catch (_: Exception) {}
+                        }
+                    } catch (_: Exception) {}
                     // auto play gagal
                     if (cfg.autoPlayGagal) {
                         val pendingGagal = vehicles.filter { isGagal(it, cfg) && it.status != "done" }
