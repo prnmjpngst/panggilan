@@ -2,6 +2,10 @@ import express from 'express';
 import cors from 'cors';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(__dirname, '..');
 
 const PORT = process.env.PORT || 8050;
 const BASE_URL = process.env.BASE_URL || '';
