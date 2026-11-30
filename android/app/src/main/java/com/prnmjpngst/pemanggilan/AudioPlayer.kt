@@ -12,7 +12,17 @@ object AudioPlayer {
     private var player: ExoPlayer? = null
 
     fun init(context: Context) {
-        if (player == null) player = ExoPlayer.Builder(context.applicationContext).build()
+        if (player == null) {
+            player = ExoPlayer.Builder(context.applicationContext).build().apply {
+                setAudioAttributes(
+                    androidx.media3.common.AudioAttributes.Builder()
+                        .setUsage(androidx.media3.common.C.USAGE_MEDIA)
+                        .setContentType(androidx.media3.common.C.AUDIO_CONTENT_TYPE_SPEECH)
+                        .build(),
+                    true
+                )
+            }
+        }
     }
 
     fun clipUri(context: Context, name: String): Uri =
@@ -31,6 +41,10 @@ object AudioPlayer {
                         p.removeListener(this)
                         if (cont.isActive) cont.resume(Unit)
                     }
+                }
+                override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                    p.removeListener(this)
+                    if (cont.isActive) cont.resume(Unit)
                 }
             }
             p.addListener(listener)
