@@ -14,7 +14,7 @@ const DATA_FILE = process.env.DATA_FILE || path.resolve(process.cwd(), 'data', '
 
 fs.mkdirSync(path.dirname(DATA_FILE), { recursive: true });
 if (!fs.existsSync(DATA_FILE)) {
-  fs.writeFileSync(DATA_FILE, JSON.stringify({ headers: [], rows: {}, order: [], lastSync: null, commands: [], devices: {} }, null, 2));
+  fs.writeFileSync(DATA_FILE, JSON.stringify({ headers: [], rows: {}, order: [], lastSync: null, commands: [], devices: {}, paused: false }, null, 2));
 }
 
 function loadData() {
@@ -22,8 +22,9 @@ function loadData() {
     const d = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
     if (!Array.isArray(d.commands)) d.commands = [];
     if (!d.devices || typeof d.devices !== 'object') d.devices = {};
+    if (typeof d.paused !== 'boolean') d.paused = false;
     return d;
-  } catch { return { headers: [], rows: {}, order: [], lastSync: null, commands: [], devices: {} }; }
+  } catch { return { headers: [], rows: {}, order: [], lastSync: null, commands: [], devices: {}, paused: false }; }
 }
 function saveData(d) { fs.writeFileSync(DATA_FILE, JSON.stringify(d, null, 2)); }
 
@@ -57,7 +58,7 @@ app.get(['/pemanggilan/health', '/health'], (req, res) => res.json({ ok: true, s
 // Meta
 function metaHandler(req, res) {
   const d = loadData();
-  res.json({ headers: d.headers, count: d.order.length, lastSync: d.lastSync });
+  res.json({ headers: d.headers, count: d.order.length, lastSync: d.lastSync, paused: !!d.paused });
 }
 app.get(['/pemanggilan/api/meta', '/api/meta'], auth, metaHandler);
 
@@ -273,9 +274,43 @@ app.get(['/pemanggilan/api/devices', '/api/devices'], auth, (req, res) => {
   res.json({ devices: list });
 });
 
+// Pause/resume queue
+app.post(['/pemanggilan/api/pause', '/api/pause'], auth, (req, res) => {
+  const d = loadData();
+  const body = req.body || {};
+  if (typeof body.paused === 'boolean') d.paused = body.paused;
+  else d.paused = !d.paused;
+  saveData(d);
+  res.json({ ok: true, paused: d.paused });
+});
+app.get(['/pemanggilan/api/pause', '/api/pause'], auth, (req, res) => {
+  const d = loadData();
+  res.json({ paused: !!d.paused });
+});
+
+// Clear queue (pending plays/commands)
+app.post(['/pemanggilan/api/queue/clear', '/api/queue/clear'], auth, (req, res) => {
+  const d = loadData();
+  // remove pending commands
+  d.commands = (d.commands || []).filter(c => c.doneAt);
+  // reset pending play requests
+  for (const id of Object.keys(d.rows || {})) {
+    const v = d.rows[id];
+    if (v.playRequestedAt && !v.playedAt) {
+      v.playRequestedAt = null;
+      v.playTargetDevice = null;
+      v.playResult = null;
+      v.playError = null;
+      v.updatedAt = new Date().toISOString();
+    }
+  }
+  saveData(d);
+  res.json({ ok: true });
+});
+
 // Clear all (for testing)
 app.post(['/pemanggilan/api/clear', '/api/clear'], auth, (req, res) => {
-  saveData({ headers: [], rows: {}, order: [], lastSync: null, commands: [], devices: {} });
+  saveData({ headers: [], rows: {}, order: [], lastSync: null, commands: [], devices: {}, paused: false });
   res.json({ ok: true });
 });
 

@@ -28,6 +28,7 @@ data class MetaResponse(
     val headers: List<String> = emptyList(),
     val count: Int = 0,
     val lastSync: String? = null,
+    val paused: Boolean = false,
 )
 
 data class ListResponse(

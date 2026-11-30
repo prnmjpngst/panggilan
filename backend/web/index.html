@@ -34,6 +34,11 @@
     <button class="secondary" onclick="testPlay(false)">Test Loket</button>
     <button class="secondary" onclick="testPlay(true)">Test Ruang Penguji</button>
   </div>
+  <div class="row">
+    <button id="pauseBtn" onclick="togglePause()">Pause Queue</button>
+    <button class="danger" onclick="clearQueue()">Clear Queue</button>
+    <span id="pauseStatus" class="status"></span>
+  </div>
   <div id="list"></div>
   <h3 style="margin:16px 0 8px;">Antrian Putar</h3>
   <div id="queue"></div>
@@ -70,6 +75,27 @@ async function api(path, opts={}){
 
 function esc(s){ return (s||'').toString().replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
+async function loadPause(){
+  try {
+    const d = await api('/api/pause');
+    const btn = document.getElementById('pauseBtn');
+    const st = document.getElementById('pauseStatus');
+    if(d.paused){ btn.textContent='Resume Queue'; st.textContent='Status: PAUSED'; }
+    else { btn.textContent='Pause Queue'; st.textContent='Status: RUNNING'; }
+  } catch(e){}
+}
+async function togglePause(){
+  try {
+    const d = await api('/api/pause');
+    await api('/api/pause', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({paused: !d.paused})});
+    loadPause();
+  } catch(e){ alert('Gagal: '+e.message); }
+}
+async function clearQueue(){
+  if(!confirm('Hapus semua antrian pending?')) return;
+  try { await api('/api/queue/clear', {method:'POST'}); refresh(); }
+  catch(e){ alert('Gagal: '+e.message); }
+}
 async function loadDevices(){
   try {
     const d = await api('/api/devices');
@@ -87,6 +113,7 @@ async function loadDevices(){
 }
 async function refresh(){
   await loadDevices();
+  await loadPause();
   try {
     const d = await api('/api/vehicles');
     document.getElementById('statusbar').textContent = 'Sync: '+(d.lastSync||'-')+' ('+d.items.length+' data)';

@@ -67,10 +67,12 @@ class AnnouncerService : Service() {
                 }
                 val deviceName = prefs.getString("device_name", Build.MODEL) ?: Build.MODEL
                 try { api.registerDevice(mapOf("id" to deviceId, "name" to deviceName)) } catch (_: Exception) {}
+                val paused = try { api.meta().body()?.paused == true } catch (_: Exception) { false }
                 val resp = api.vehicles()
                 if (resp.isSuccessful) {
                     val items = resp.body()?.items ?: emptyList()
                     val vehicles = items.map { it.toVehicle() }
+                    if (!paused) {
                     // Handle web-requested plays (targeted)
                     for (v in vehicles) {
                         if ((v.playTargetDevice == null || v.playTargetDevice == deviceId) &&
@@ -117,6 +119,7 @@ class AnnouncerService : Service() {
                             playVehicle(cfg, v, api)
                         }
                     }
+                    } // end if (!paused)
                 }
             } catch (e: Exception) {
                 // ignore, retry next cycle
