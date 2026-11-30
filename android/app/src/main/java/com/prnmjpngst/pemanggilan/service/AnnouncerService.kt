@@ -4,6 +4,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
+import android.os.Build
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -28,6 +29,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 class AnnouncerService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -58,13 +60,22 @@ class AnnouncerService : Service() {
             try {
                 val cfg = applicationContext.configFlow().first()
                 val api = createApi(cfg.baseUrl, cfg.apiKey)
+                val prefs = applicationContext.getSharedPreferences("device", Context.MODE_PRIVATE)
+                var deviceId = prefs.getString("device_id", null)
+                if (deviceId == null) {
+                    deviceId = UUID.randomUUID().toString()
+                    prefs.edit().putString("device_id", deviceId).apply()
+                }
+                val deviceName = prefs.getString("device_name", Build.MODEL) ?: Build.MODEL
+                try { api.registerDevice(mapOf("id" to deviceId, "name" to deviceName)) } catch (_: Exception) {}
                 val resp = api.vehicles()
                 if (resp.isSuccessful) {
                     val items = resp.body()?.items ?: emptyList()
                     val vehicles = items.map { it.toVehicle() }
-                    // Handle web-requested plays
+                    // Handle web-requested plays (targeted)
                     for (v in vehicles) {
-                        if (v.playRequestedAt != null && (v.playedAt == null || v.playRequestedAt > v.playedAt)) {
+                        if ((v.playTargetDevice == null || v.playTargetDevice == deviceId) &&
+                            v.playRequestedAt != null && (v.playedAt == null || v.playRequestedAt > v.playedAt)) {
                             val plate = v.field(cfg, "plate")
                             val gagal = isGagal(v, cfg)
                             val clips = buildClips(plate, gagal)
@@ -75,10 +86,11 @@ class AnnouncerService : Service() {
                             try { api.played(v.id) } catch (_: Exception) {}
                         }
                     }
-                    // Handle web test commands
+                    // Handle web test commands (targeted)
                     try {
                         val cmds = api.commands("1").body()?.commands ?: emptyList()
                         for (c in cmds) {
+                            if (c.targetDevice != null && c.targetDevice != deviceId) continue
                             val plate = c.plate ?: ""
                             val gagal = c.gagal
                             val clips = buildClips(plate, gagal)
@@ -86,7 +98,8 @@ class AnnouncerService : Service() {
                             try { api.commandDone(c.id) } catch (_: Exception) {}
                         }
                     } catch (_: Exception) {}
-                    // auto play gagal
+                    // auto play gagal: only if enabled
+
                     if (cfg.autoPlayGagal) {
                         val pendingGagal = vehicles.filter { isGagal(it, cfg) && it.status != "done" }
                         for (v in pendingGagal) {

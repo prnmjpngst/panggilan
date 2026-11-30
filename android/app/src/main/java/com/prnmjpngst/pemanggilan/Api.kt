@@ -19,6 +19,7 @@ data class VehicleDto(
     val createdAt: String? = null,
     val playRequestedAt: String? = null,
     val playedAt: String? = null,
+    val playTargetDevice: String? = null,
 )
 
 data class MetaResponse(
@@ -38,12 +39,24 @@ data class CommandDto(
     val type: String? = null,
     val plate: String? = null,
     val gagal: Boolean = false,
+    val targetDevice: String? = null,
     val createdAt: String? = null,
     val doneAt: String? = null,
 )
 
 data class CommandsResponse(
     val commands: List<CommandDto> = emptyList(),
+)
+
+data class DeviceDto(
+    val id: String,
+    val name: String? = null,
+    val lastSeen: String? = null,
+    val online: Boolean = false,
+)
+
+data class DevicesResponse(
+    val devices: List<DeviceDto> = emptyList(),
 )
 
 data class IngestResponse(
@@ -78,6 +91,12 @@ interface PemanggilanApi {
 
     @POST("api/commands/{id}/done")
     suspend fun commandDone(@Path("id") id: String, @retrofit2.http.Query("apiKey") apiKey: String? = null): Response<Map<String, Any>>
+
+    @POST("api/devices/register")
+    suspend fun registerDevice(@Body body: Map<String, String>, @retrofit2.http.Query("apiKey") apiKey: String? = null): Response<Map<String, Any>>
+
+    @GET("api/devices")
+    suspend fun devices(@retrofit2.http.Query("apiKey") apiKey: String? = null): Response<DevicesResponse>
 }
 
 fun createApi(baseUrl: String, apiKey: String): PemanggilanApi {

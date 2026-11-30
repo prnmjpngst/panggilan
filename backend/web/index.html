@@ -29,6 +29,7 @@
 <div class="container">
   <div id="statusbar" class="status">Memuat...</div>
   <div class="row">
+    <label>Perangkat: <select id="deviceSelect"><option value="">Semua</option></select></label>
     <button onclick="refresh()">Refresh</button>
     <button class="secondary" onclick="testPlay(false)">Test Loket</button>
     <button class="secondary" onclick="testPlay(true)">Test Ruang Penguji</button>
@@ -67,7 +68,23 @@ async function api(path, opts={}){
 
 function esc(s){ return (s||'').toString().replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
+async function loadDevices(){
+  try {
+    const d = await api('/api/devices');
+    const sel = document.getElementById('deviceSelect');
+    const cur = sel.value;
+    sel.innerHTML = '<option value="">Semua</option>';
+    (d.devices||[]).forEach(dev=>{
+      const opt = document.createElement('option');
+      opt.value = dev.id;
+      opt.textContent = dev.name + (dev.online?' (online)':' (offline)');
+      sel.appendChild(opt);
+    });
+    sel.value = cur;
+  } catch(e){}
+}
 async function refresh(){
+  await loadDevices();
   try {
     const d = await api('/api/vehicles');
     document.getElementById('statusbar').textContent = 'Sync: '+(d.lastSync||'-')+' ('+d.items.length+' data)';
@@ -106,8 +123,11 @@ async function refresh(){
 }
 
 async function play(id){
-  try { await api('/api/vehicles/'+encodeURIComponent(id)+'/play', {method:'POST'}); alert('Perintah kirim ke perangkat'); }
-  catch(e){ alert('Gagal: '+e.message); }
+  try {
+    const target = document.getElementById('deviceSelect').value || null;
+    await api('/api/vehicles/'+encodeURIComponent(id)+'/play', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({targetDevice: target})});
+    alert('Perintah kirim ke perangkat');
+  } catch(e){ alert('Gagal: '+e.message); }
 }
 async function done(id){
   try { await api('/api/vehicles/'+encodeURIComponent(id)+'/done', {method:'POST'}); refresh(); }
@@ -115,7 +135,8 @@ async function done(id){
 }
 async function testPlay(gagal){
   try {
-    await api('/api/commands', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({type:'test', plate:'N1234YK', gagal})});
+    const target = document.getElementById('deviceSelect').value || null;
+    await api('/api/commands', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({type:'test', plate:'N1234YK', gagal, targetDevice: target})});
     alert('Test dikirim ke perangkat');
   } catch(e){ alert('Gagal: '+e.message); }
 }

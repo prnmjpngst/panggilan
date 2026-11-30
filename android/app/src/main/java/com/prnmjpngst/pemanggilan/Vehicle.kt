@@ -9,6 +9,7 @@ data class Vehicle(
     val createdAt: String? = null,
     val playRequestedAt: String? = null,
     val playedAt: String? = null,
+    val playTargetDevice: String? = null,
 ) {
     fun field(cfg: AppConfig, col: String): String {
         val key = when (col) {
@@ -31,6 +32,7 @@ fun VehicleDto.toVehicle() = Vehicle(
     createdAt = createdAt,
     playRequestedAt = playRequestedAt,
     playedAt = playedAt,
+    playTargetDevice = playTargetDevice,
 )
 
 fun isGagal(v: Vehicle, cfg: AppConfig): Boolean =

@@ -14,15 +14,16 @@ const DATA_FILE = process.env.DATA_FILE || path.resolve(process.cwd(), 'data', '
 
 fs.mkdirSync(path.dirname(DATA_FILE), { recursive: true });
 if (!fs.existsSync(DATA_FILE)) {
-  fs.writeFileSync(DATA_FILE, JSON.stringify({ headers: [], rows: {}, order: [], lastSync: null, commands: [] }, null, 2));
+  fs.writeFileSync(DATA_FILE, JSON.stringify({ headers: [], rows: {}, order: [], lastSync: null, commands: [], devices: {} }, null, 2));
 }
 
 function loadData() {
   try {
     const d = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
     if (!Array.isArray(d.commands)) d.commands = [];
+    if (!d.devices || typeof d.devices !== 'object') d.devices = {};
     return d;
-  } catch { return { headers: [], rows: {}, order: [], lastSync: null, commands: [] }; }
+  } catch { return { headers: [], rows: {}, order: [], lastSync: null, commands: [], devices: {} }; }
 }
 function saveData(d) { fs.writeFileSync(DATA_FILE, JSON.stringify(d, null, 2)); }
 
@@ -98,6 +99,7 @@ function ingestHandler(req, res) {
       doneAt: existing ? existing.doneAt : null,
       playRequestedAt: existing ? existing.playRequestedAt : null,
       playedAt: existing ? existing.playedAt : null,
+      playTargetDevice: existing ? existing.playTargetDevice : null,
       createdAt: existing ? existing.createdAt : now,
       updatedAt: now,
     };
@@ -182,6 +184,7 @@ function playReqHandler(req, res) {
   const v = d.rows[req.params.id];
   if (!v) return res.status(404).json({ error: 'not found' });
   v.playRequestedAt = new Date().toISOString();
+  v.playTargetDevice = (req.body && req.body.targetDevice) || null;
   v.updatedAt = new Date().toISOString();
   saveData(d);
   res.json({ ok: true, vehicle: v });
@@ -208,6 +211,7 @@ app.post(['/pemanggilan/api/commands', '/api/commands'], auth, (req, res) => {
     type: body.type || 'test',
     plate: body.plate || '',
     gagal: !!body.gagal,
+    targetDevice: body.targetDevice || null,
     createdAt: new Date().toISOString(),
     doneAt: null,
   };
@@ -234,9 +238,34 @@ app.post(['/pemanggilan/api/commands/:id/done', '/api/commands/:id/done'], auth,
   res.json({ ok: true, command: c });
 });
 
+// Device registry
+app.post(['/pemanggilan/api/devices/register', '/api/devices/register'], auth, (req, res) => {
+  const d = loadData();
+  const body = req.body || {};
+  const id = body.id || ('dev-' + Math.random().toString(36).slice(2, 10));
+  d.devices[id] = {
+    id,
+    name: body.name || id,
+    lastSeen: new Date().toISOString(),
+    createdAt: (d.devices[id] && d.devices[id].createdAt) || new Date().toISOString(),
+  };
+  saveData(d);
+  res.json({ ok: true, device: d.devices[id] });
+});
+
+app.get(['/pemanggilan/api/devices', '/api/devices'], auth, (req, res) => {
+  const d = loadData();
+  const now = Date.now();
+  const list = Object.values(d.devices || {}).map(dev => ({
+    ...dev,
+    online: (now - new Date(dev.lastSeen).getTime()) < 90000,
+  }));
+  res.json({ devices: list });
+});
+
 // Clear all (for testing)
 app.post(['/pemanggilan/api/clear', '/api/clear'], auth, (req, res) => {
-  saveData({ headers: [], rows: {}, order: [], lastSync: null, commands: [] });
+  saveData({ headers: [], rows: {}, order: [], lastSync: null, commands: [], devices: {} });
   res.json({ ok: true });
 });
 
