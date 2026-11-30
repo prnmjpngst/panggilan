@@ -20,14 +20,14 @@ object AudioPlayer {
                 }
                 mp.setOnErrorListener { _, _, _ ->
                     mp.release()
-                    if (cont.isActive) cont.resume(Unit)
+                    if (cont.isActive) cont.resumeWithException(RuntimeException("MediaPlayer error"))
                     true
                 }
                 mp.prepare()
                 mp.start()
             } catch (e: Exception) {
                 mp.release()
-                if (cont.isActive) cont.resume(Unit)
+                if (cont.isActive) cont.resumeWithException(e)
             }
             cont.invokeOnCancellation {
                 try { mp.release() } catch (_: Exception) {}

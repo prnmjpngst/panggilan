@@ -100,6 +100,8 @@ function ingestHandler(req, res) {
       playRequestedAt: existing ? existing.playRequestedAt : null,
       playedAt: existing ? existing.playedAt : null,
       playTargetDevice: existing ? existing.playTargetDevice : null,
+      playResult: existing ? existing.playResult : null,
+      playError: existing ? existing.playError : null,
       createdAt: existing ? existing.createdAt : now,
       updatedAt: now,
     };
@@ -195,7 +197,10 @@ function playedHandler(req, res) {
   const d = loadData();
   const v = d.rows[req.params.id];
   if (!v) return res.status(404).json({ error: 'not found' });
+  const body = req.body || {};
   v.playedAt = new Date().toISOString();
+  v.playResult = body.success === false ? 'failed' : 'success';
+  v.playError = body.error || null;
   v.updatedAt = new Date().toISOString();
   saveData(d);
   res.json({ ok: true, vehicle: v });
@@ -214,6 +219,8 @@ app.post(['/pemanggilan/api/commands', '/api/commands'], auth, (req, res) => {
     targetDevice: body.targetDevice || null,
     createdAt: new Date().toISOString(),
     doneAt: null,
+    result: null,
+    error: null,
   };
   d.commands.push(cmd);
   saveData(d);
@@ -233,7 +240,10 @@ app.post(['/pemanggilan/api/commands/:id/done', '/api/commands/:id/done'], auth,
   const d = loadData();
   const c = (d.commands || []).find(x => x.id === req.params.id);
   if (!c) return res.status(404).json({ error: 'not found' });
+  const body = req.body || {};
   c.doneAt = new Date().toISOString();
+  c.result = body.success === false ? 'failed' : 'success';
+  c.error = body.error || null;
   saveData(d);
   res.json({ ok: true, command: c });
 });

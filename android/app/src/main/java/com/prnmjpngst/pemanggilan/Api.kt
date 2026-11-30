@@ -20,6 +20,8 @@ data class VehicleDto(
     val playRequestedAt: String? = null,
     val playedAt: String? = null,
     val playTargetDevice: String? = null,
+    val playResult: String? = null,
+    val playError: String? = null,
 )
 
 data class MetaResponse(
@@ -84,13 +86,13 @@ interface PemanggilanApi {
     suspend fun done(@Path("id") id: String, @retrofit2.http.Query("apiKey") apiKey: String? = null): Response<Map<String, Any>>
 
     @POST("api/vehicles/{id}/played")
-    suspend fun played(@Path("id") id: String, @retrofit2.http.Query("apiKey") apiKey: String? = null): Response<Map<String, Any>>
+    suspend fun played(@Path("id") id: String, @Body body: Map<String, Any> = emptyMap(), @retrofit2.http.Query("apiKey") apiKey: String? = null): Response<Map<String, Any>>
 
     @GET("api/commands")
     suspend fun commands(@Query("pending") pending: String? = null, @Query("apiKey") apiKey: String? = null): Response<CommandsResponse>
 
     @POST("api/commands/{id}/done")
-    suspend fun commandDone(@Path("id") id: String, @retrofit2.http.Query("apiKey") apiKey: String? = null): Response<Map<String, Any>>
+    suspend fun commandDone(@Path("id") id: String, @Body body: Map<String, Any> = emptyMap(), @retrofit2.http.Query("apiKey") apiKey: String? = null): Response<Map<String, Any>>
 
     @POST("api/devices/register")
     suspend fun registerDevice(@Body body: Map<String, String>, @retrofit2.http.Query("apiKey") apiKey: String? = null): Response<Map<String, Any>>

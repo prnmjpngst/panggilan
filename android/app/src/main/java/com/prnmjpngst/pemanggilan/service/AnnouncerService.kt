@@ -78,11 +78,18 @@ class AnnouncerService : Service() {
                             val plate = v.field(cfg, "plate")
                             val gagal = isGagal(v, cfg)
                             val clips = buildClips(plate, gagal)
-                            repeat(cfg.repeatCount.coerceAtLeast(1)) { i ->
-                                AudioPlayer.playSequence(applicationContext, clips)
-                                if (i < cfg.repeatCount - 1) delay(cfg.repeatDelaySec * 1000L)
+                            var success = true
+                            var err: String? = null
+                            try {
+                                repeat(cfg.repeatCount.coerceAtLeast(1)) { i ->
+                                    AudioPlayer.playSequence(applicationContext, clips)
+                                    if (i < cfg.repeatCount - 1) delay(cfg.repeatDelaySec * 1000L)
+                                }
+                            } catch (e: Exception) {
+                                success = false
+                                err = e.message
                             }
-                            try { api.played(v.id) } catch (_: Exception) {}
+                            try { api.played(v.id, mapOf("success" to success, "error" to (err ?: ""))) } catch (_: Exception) {}
                         }
                     }
                     // Handle web test commands (targeted)
@@ -93,8 +100,11 @@ class AnnouncerService : Service() {
                             val plate = c.plate ?: ""
                             val gagal = c.gagal
                             val clips = buildClips(plate, gagal)
-                            AudioPlayer.playSequence(applicationContext, clips)
-                            try { api.commandDone(c.id) } catch (_: Exception) {}
+                            var success = true
+                            var err: String? = null
+                            try { AudioPlayer.playSequence(applicationContext, clips) }
+                            catch (e: Exception) { success = false; err = e.message }
+                            try { api.commandDone(c.id, mapOf("success" to success, "error" to (err ?: ""))) } catch (_: Exception) {}
                         }
                     } catch (_: Exception) {}
                     // auto play gagal: only if enabled

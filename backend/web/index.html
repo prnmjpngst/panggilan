@@ -35,6 +35,8 @@
     <button class="secondary" onclick="testPlay(true)">Test Ruang Penguji</button>
   </div>
   <div id="list"></div>
+  <h3 style="margin:16px 0 8px;">Antrian Putar</h3>
+  <div id="queue"></div>
 </div>
 
 <div id="gate">
@@ -117,6 +119,34 @@ async function refresh(){
       });
     }
     document.getElementById('list').innerHTML = html || '<div class="card">Tidak ada data</div>';
+
+    // queue
+    let qhtml = '';
+    const reqs = d.items.filter(x=>x.playRequestedAt).sort((a,b)=> (b.playRequestedAt||'').localeCompare(a.playRequestedAt||'')).slice(0,20);
+    reqs.forEach(v=>{
+      const plate = (v.raw && (v.raw['NOMOR KENDARAAN']||v.raw['plate']||v.id)) || v.id;
+      const st = v.playResult || (v.playedAt?'success':'pending');
+      const cls = st==='success'?'lulus': (st==='failed'?'gagal':'pending');
+      const dev = v.playTargetDevice || 'Semua';
+      qhtml += `<div class="card">
+        <div><strong>${esc(plate)}</strong> <span class="badge ${cls}">${esc(st)}</span></div>
+        <div class="status">Diminta: ${esc(v.playRequestedAt)} | Perangkat: ${esc(dev)} ${v.playError?'| Error: '+esc(v.playError):''}</div>
+      </div>`;
+    });
+    try {
+      const cd = await api('/api/commands');
+      const cmds = (cd.commands||[]).slice(-20).reverse();
+      cmds.forEach(c=>{
+        const st = c.result || (c.doneAt?'success':'pending');
+        const cls = st==='success'?'lulus': (st==='failed'?'gagal':'pending');
+        const dev = c.targetDevice || 'Semua';
+        qhtml += `<div class="card">
+          <div><strong>TEST ${esc(c.plate||'')}</strong> <span class="badge ${cls}">${esc(st)}</span></div>
+          <div class="status">Diminta: ${esc(c.createdAt)} | Perangkat: ${esc(dev)} ${c.error?'| Error: '+esc(c.error):''}</div>
+        </div>`;
+      });
+    } catch(e){}
+    document.getElementById('queue').innerHTML = qhtml || '<div class="card">Tidak ada antrian</div>';
   } catch(e){
     document.getElementById('statusbar').textContent = 'Gagal: '+e.message;
   }
