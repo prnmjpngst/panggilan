@@ -70,12 +70,15 @@
 
 <script>
 const API = '';
-function getKey(){ return localStorage.getItem('apiKey') || ''; }
+let memKey = '';
+function getKey(){ try { return localStorage.getItem('apiKey') || memKey || ''; } catch(e){ return memKey || ''; } }
 function saveKey(){
   const v = document.getElementById('keyInput').value.trim();
   if(!v) return;
-  localStorage.setItem('apiKey', v);
+  try { localStorage.setItem('apiKey', v); } catch(e){ memKey = v; }
+  memKey = v;
   document.getElementById('gate').style.display='none';
+  alert('API key tersimpan');
   refresh();
 }
 if(getKey()) document.getElementById('gate').style.display='none';
