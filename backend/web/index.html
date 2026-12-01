@@ -62,6 +62,10 @@
 
 
 <script>
+window.onerror = function(msg, src, line){
+  var el = document.getElementById('statusbar');
+  if (el) el.textContent = 'Error: ' + msg + ' (line ' + line + ')';
+};
 const API = '';
 const HARDCODED_KEY = 'panggilan-dev-key-2026-change-me';
 function getKey(){ return HARDCODED_KEY; }
@@ -149,9 +153,9 @@ async function refresh(){
     });
     document.getElementById('tab-panggil').innerHTML = panggilHtml || '<div class="card">Tidak ada data</div>';
 
-    // pending (never called)
+    // pending = passed (LULUS) not done
     let pendingHtml = '';
-    const pendingItems = d.items.filter(x=>x.status!=='done' && (x.calledCount||0)===0);
+    const pendingItems = d.items.filter(x=>x.status!=='done' && isLulus(x));
     pendingItems.forEach(v=>{
       const plate = (v.raw && (v.raw['NOMOR KENDARAAN']||v.raw['plate']||v.id)) || v.id;
       const result = (v.raw && (v.raw['HASIL UJI']||v.raw['result'])) || '';
@@ -168,9 +172,8 @@ async function refresh(){
     });
     document.getElementById('tab-pending').innerHTML = pendingHtml || '<div class="card">Tidak ada pending</div>';
 
-    // lulus
+    // lulus = all passed
     let lulusHtml = '';
-    const lulusItems = d.items.filter(x=> String((x.raw && (x.raw['HASIL UJI']||x.raw['result']))||'').toUpperCase()==='LULUS');
     lulusItems.forEach(v=>{
       const plate = (v.raw && (v.raw['NOMOR KENDARAAN']||v.raw['plate']||v.id)) || v.id;
       const result = (v.raw && (v.raw['HASIL UJI']||v.raw['result'])) || '';

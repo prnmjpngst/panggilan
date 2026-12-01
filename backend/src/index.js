@@ -40,9 +40,14 @@ app.use(cors());
 app.use(express.json({ limit: '10mb' }));
 
 const WEB_DIR = path.resolve(ROOT, 'web');
-app.use(express.static(WEB_DIR));
+app.use(express.static(WEB_DIR, {
+  setHeaders: (res, filePath) => {
+    if (filePath.endsWith('.html')) res.setHeader('Cache-Control', 'no-store');
+  },
+}));
 app.get('/', (req, res) => {
   const idx = path.join(WEB_DIR, 'index.html');
+  res.setHeader('Cache-Control', 'no-store');
   if (fs.existsSync(idx)) return res.sendFile(idx);
   res.json({ ok: true, service: 'pemanggilan', endpoints: ['/health','/api/meta','/api/vehicles'] });
 });
