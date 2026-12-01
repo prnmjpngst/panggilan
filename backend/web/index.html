@@ -141,10 +141,14 @@ async function refresh(){
   try {
     const d = await api('/api/vehicles');
     document.getElementById('statusbar').textContent = 'Sync: '+(d.lastSync||'-')+' ('+d.items.length+' data)';
-    const pending = d.items.filter(x=>x.status!=='done');
+    const isPanggil = v => String((v.raw && (v.raw['HASIL UJI']||v.raw['result']))||'').toUpperCase()==='PANGGIL';
+    const isLulus = v => String((v.raw && (v.raw['HASIL UJI']||v.raw['result']))||'').toUpperCase()==='LULUS';
+    const panggilItems = d.items.filter(x=>x.status!=='done' && isPanggil(x));
+    const pendingItems = d.items.filter(x=>x.status!=='done' && isLulus(x));
+    const lulusItems = d.items.filter(x=>isLulus(x));
     const done = d.items.filter(x=>x.status==='done');
     let panggilHtml = '';
-    pending.forEach(v=>{
+    panggilItems.forEach(v=>{
       const plate = (v.raw && (v.raw['NOMOR KENDARAAN']||v.raw['plate']||v.id)) || v.id;
       const result = (v.raw && (v.raw['HASIL UJI']||v.raw['result'])) || '';
       const isGagal = String(result).toUpperCase()==='PANGGIL';
