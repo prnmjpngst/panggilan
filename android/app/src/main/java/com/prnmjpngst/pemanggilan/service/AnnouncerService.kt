@@ -95,8 +95,12 @@ class AnnouncerService : Service() {
                             if (c.targetDevice != null && c.targetDevice != deviceId) continue
                             val plate = c.plate ?: ""
                             val gagal = c.gagal
-                            val clips = buildClips(plate, gagal)
-                            val success = AudioPlayer.playSequence(applicationContext, clips)
+                            val success = if (c.type == "mulai-uji") {
+                                AudioPlayer.playClip(applicationContext, "mulai-uji.mp3")
+                            } else {
+                                val clips = buildClips(plate, gagal)
+                                AudioPlayer.playSequence(applicationContext, clips)
+                            }
                             try { api.commandDone(c.id, mapOf("success" to success, "error" to (if (success) "" else "playback failed"))) } catch (_: Exception) {}
                         }
                     } catch (_: Exception) {}

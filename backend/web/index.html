@@ -37,6 +37,7 @@
     <button onclick="refresh()">Refresh</button>
     <button class="secondary" onclick="testPlay(false)">Test Loket</button>
     <button class="secondary" onclick="testPlay(true)">Test Ruang Penguji</button>
+    <button class="secondary" onclick="mulaiUji()">Mulai Uji</button>
   </div>
   <div class="row">
     <button id="pauseBtn" onclick="togglePause()">Pause Queue</button>
@@ -213,6 +214,13 @@ async function testPlay(gagal){
     const target = document.getElementById('deviceSelect').value || null;
     await api('/api/commands', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({type:'test', plate:'N1234YK', gagal, targetDevice: target})});
     alert('Test dikirim ke perangkat');
+  } catch(e){ alert('Gagal: '+e.message); }
+}
+async function mulaiUji(){
+  try {
+    const target = document.getElementById('deviceSelect').value || null;
+    await api('/api/commands', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({type:'mulai-uji', targetDevice: target})});
+    alert('Mulai Uji dikirim ke perangkat');
   } catch(e){ alert('Gagal: '+e.message); }
 }
 
