@@ -142,11 +142,12 @@ async function refresh(){
       const result = (v.raw && (v.raw['HASIL UJI']||v.raw['result'])) || '';
       const isGagal = String(result).toUpperCase()==='PANGGIL';
       const cls = isGagal?'gagal':'lulus';
+      const hasPendingPlay = v.playRequestedAt && !v.playedAt;
       panggilHtml += `<div class="card">
         <div><strong>${esc(plate)}</strong> <span class="badge ${cls}">${esc(result)}</span></div>
-        <div class="status">Status: ${esc(v.status)} (called ${v.calledCount}x)</div>
+        <div class="status">Status: ${esc(v.status)} (called ${v.calledCount}x)${hasPendingPlay ? ' | Menunggu putar...' : ''}</div>
         <div class="row">
-          <button onclick="play('${esc(v.id)}')">Panggil</button>
+          <button onclick="play('${esc(v.id)}')" ${hasPendingPlay ? 'disabled' : ''}>${hasPendingPlay ? 'Menunggu...' : 'Panggil'}</button>
           ${v.status!=='done'?'<button class="success" onclick="done(\''+esc(v.id)+'\')">Selesai</button>':''}
         </div>
       </div>`;
@@ -161,11 +162,12 @@ async function refresh(){
       const result = (v.raw && (v.raw['HASIL UJI']||v.raw['result'])) || '';
       const isGagal = String(result).toUpperCase()==='PANGGIL';
       const cls = isGagal?'gagal':'lulus';
+      const hasPendingPlay = v.playRequestedAt && !v.playedAt;
       pendingHtml += `<div class="card">
         <div><strong>${esc(plate)}</strong> <span class="badge ${cls}">${esc(result)}</span></div>
-        <div class="status">Status: ${esc(v.status)} (called ${v.calledCount}x)</div>
+        <div class="status">Status: ${esc(v.status)} (called ${v.calledCount}x)${hasPendingPlay ? ' | Menunggu putar...' : ''}</div>
         <div class="row">
-          <button onclick="play('${esc(v.id)}')">Panggil</button>
+          <button onclick="play('${esc(v.id)}')" ${hasPendingPlay ? 'disabled' : ''}>${hasPendingPlay ? 'Menunggu...' : 'Panggil'}</button>
           ${v.status!=='done'?'<button class="success" onclick="done(\''+esc(v.id)+'\')">Selesai</button>':''}
         </div>
       </div>`;
@@ -177,11 +179,12 @@ async function refresh(){
     lulusItems.forEach(v=>{
       const plate = (v.raw && (v.raw['NOMOR KENDARAAN']||v.raw['plate']||v.id)) || v.id;
       const result = (v.raw && (v.raw['HASIL UJI']||v.raw['result'])) || '';
+      const hasPendingPlay = v.playRequestedAt && !v.playedAt;
       lulusHtml += `<div class="card">
         <div><strong>${esc(plate)}</strong> <span class="badge lulus">${esc(result)}</span></div>
-        <div class="status">Status: ${esc(v.status)} (called ${v.calledCount}x)</div>
+        <div class="status">Status: ${esc(v.status)} (called ${v.calledCount}x)${hasPendingPlay ? ' | Menunggu putar...' : ''}</div>
         <div class="row">
-          <button onclick="play('${esc(v.id)}')">Panggil</button>
+          <button onclick="play('${esc(v.id)}')" ${hasPendingPlay ? 'disabled' : ''}>${hasPendingPlay ? 'Menunggu...' : 'Panggil'}</button>
           ${v.status!=='done'?'<button class="success" onclick="done(\''+esc(v.id)+'\')">Selesai</button>':''}
         </div>
       </div>`;
@@ -234,9 +237,13 @@ async function refresh(){
 async function play(id){
   try {
     const target = document.getElementById('deviceSelect').value || null;
-    await api('/api/vehicles/'+encodeURIComponent(id)+'/play', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({targetDevice: target})});
-    setTimeout(async ()=>{ try { await api('/api/queue/clear', {method:'POST'}); refresh(); } catch(e){} }, 1000);
-    alert('Perintah kirim ke perangkat');
+    const res = await api('/api/vehicles/'+encodeURIComponent(id)+'/play', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({targetDevice: target})});
+    if (res.duplicate) {
+      alert('Permintaan sudah dikirim sebelumnya, menunggu perangkat memutar...');
+    } else {
+      setTimeout(async ()=>{ try { await api('/api/queue/clear', {method:'POST'}); refresh(); } catch(e){} }, 1000);
+      alert('Perintah kirim ke perangkat');
+    }
   } catch(e){ alert('Gagal: '+e.message); }
 }
 async function done(id){

@@ -7,6 +7,7 @@ import android.app.Service
 import android.os.Build
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import com.prnmjpngst.pemanggilan.AppConfig
@@ -74,9 +75,13 @@ class AnnouncerService : Service() {
                     val vehicles = items.map { it.toVehicle() }
                     if (!paused) {
                     // Handle web-requested plays (targeted)
+                    val processedPrefs = applicationContext.getSharedPreferences("processed_plays", Context.MODE_PRIVATE)
+                    val processedPlays = processedPrefs.getStringSet("ids", emptySet()).toMutableSet()
                     for (v in vehicles) {
+                        val playId = v.playRequestId ?: "${v.id}:${v.playRequestedAt}"
                         if ((v.playTargetDevice == null || v.playTargetDevice == deviceId) &&
-                            v.playRequestedAt != null && (v.playedAt == null || v.playRequestedAt > v.playedAt)) {
+                            v.playRequestedAt != null && (v.playedAt == null || v.playRequestedAt > v.playedAt) &&
+                            !processedPlays.contains(playId)) {
                             val plate = v.field(cfg, "plate")
                             val gagal = isGagal(v, cfg)
                             val clips = buildClips(plate, gagal)
@@ -85,14 +90,20 @@ class AnnouncerService : Service() {
                                 if (!AudioPlayer.playSequence(applicationContext, clips)) success = false
                                 if (i < cfg.repeatCount - 1) delay(cfg.repeatDelaySec * 1000L)
                             }
+                            // Mark as processed regardless of success to avoid infinite retries
+                            processedPlays.add(playId)
+                            processedPrefs.edit().putStringSet("ids", processedPlays).apply()
                             try { api.played(v.id, mapOf("success" to success, "error" to (if (success) "" else "playback failed"))) } catch (_: Exception) {}
                         }
                     }
                     // Handle web test commands (targeted)
+                    val processedCmdsPrefs = applicationContext.getSharedPreferences("processed_commands", Context.MODE_PRIVATE)
+                    val processedCmds = processedCmdsPrefs.getStringSet("ids", emptySet()).toMutableSet()
                     try {
                         val cmds = api.commands("1").body()?.commands ?: emptyList()
                         for (c in cmds) {
                             if (c.targetDevice != null && c.targetDevice != deviceId) continue
+                            if (c.doneAt != null || processedCmds.contains(c.id)) continue
                             val plate = c.plate ?: ""
                             val gagal = c.gagal
                             val success = if (c.type == "mulai-uji") {
@@ -101,6 +112,8 @@ class AnnouncerService : Service() {
                                 val clips = buildClips(plate, gagal)
                                 AudioPlayer.playSequence(applicationContext, clips)
                             }
+                            processedCmds.add(c.id)
+                            processedCmdsPrefs.edit().putStringSet("ids", processedCmds).apply()
                             try { api.commandDone(c.id, mapOf("success" to success, "error" to (if (success) "" else "playback failed"))) } catch (_: Exception) {}
                         }
                     } catch (_: Exception) {}

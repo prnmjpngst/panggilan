@@ -187,15 +187,30 @@ function resetHandler(req, res) {
 app.post(['/pemanggilan/api/vehicles/:id/reset', '/api/vehicles/:id/reset'], auth, resetHandler);
 
 // Request playback of a vehicle (from web app)
+// Idempotent: if a play is already pending for this vehicle+device, return existing
 function playReqHandler(req, res) {
   const d = loadData();
   const v = d.rows[req.params.id];
   if (!v) return res.status(404).json({ error: 'not found' });
+  const targetDevice = (req.body && req.body.targetDevice) || null;
+
+  // Check if there's already a pending play for this vehicle+device
+  const alreadyPending = v.playRequestedAt && !v.playedAt &&
+    (v.playTargetDevice === null || v.playTargetDevice === targetDevice);
+
+  if (alreadyPending) {
+    // Return existing pending request - don't create duplicate
+    return res.json({ ok: true, vehicle: v, duplicate: true });
+  }
+
+  // Generate a unique play request ID for idempotency tracking
+  const playRequestId = 'play-' + Math.random().toString(36).slice(2, 12);
   v.playRequestedAt = new Date().toISOString();
-  v.playTargetDevice = (req.body && req.body.targetDevice) || null;
+  v.playTargetDevice = targetDevice;
+  v.playRequestId = playRequestId;
   v.updatedAt = new Date().toISOString();
   saveData(d);
-  res.json({ ok: true, vehicle: v });
+  res.json({ ok: true, vehicle: v, playRequestId });
 }
 app.post(['/pemanggilan/api/vehicles/:id/play', '/api/vehicles/:id/play'], auth, playReqHandler);
 
