@@ -22,6 +22,7 @@ data class VehicleDto(
     val playTargetDevice: String? = null,
     val playResult: String? = null,
     val playError: String? = null,
+    val playRequestId: String? = null,
 )
 
 data class MetaResponse(

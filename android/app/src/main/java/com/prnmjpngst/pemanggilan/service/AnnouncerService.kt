@@ -76,7 +76,7 @@ class AnnouncerService : Service() {
                     if (!paused) {
                     // Handle web-requested plays (targeted)
                     val processedPrefs = applicationContext.getSharedPreferences("processed_plays", Context.MODE_PRIVATE)
-                    val processedPlays = processedPrefs.getStringSet("ids", emptySet()).toMutableSet()
+                    val processedPlays = (processedPrefs.getStringSet("ids", null) ?: emptySet<String>()).toMutableSet()
                     for (v in vehicles) {
                         val playId = v.playRequestId ?: "${v.id}:${v.playRequestedAt}"
                         if ((v.playTargetDevice == null || v.playTargetDevice == deviceId) &&
@@ -98,7 +98,7 @@ class AnnouncerService : Service() {
                     }
                     // Handle web test commands (targeted)
                     val processedCmdsPrefs = applicationContext.getSharedPreferences("processed_commands", Context.MODE_PRIVATE)
-                    val processedCmds = processedCmdsPrefs.getStringSet("ids", emptySet()).toMutableSet()
+                    val processedCmds = (processedCmdsPrefs.getStringSet("ids", null) ?: emptySet<String>()).toMutableSet()
                     try {
                         val cmds = api.commands("1").body()?.commands ?: emptyList()
                         for (c in cmds) {
