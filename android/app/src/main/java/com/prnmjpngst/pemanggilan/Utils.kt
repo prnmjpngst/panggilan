@@ -1,7 +1,7 @@
 package com.prnmjpngst.pemanggilan
 
 fun buildClips(plate: String, gagal: Boolean): List<Any> {
-    val plateChars = plate.uppercase().filter { it.isLetterOrDigit() }
+    val plateChars = plate.uppercase().filter { it.isLetterOrDigit() }.toList()
     val plateClips = plateChars.mapNotNull { ch ->
         when {
             ch.isDigit() -> "$ch.mp3"
