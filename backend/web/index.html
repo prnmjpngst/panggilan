@@ -387,10 +387,95 @@ async function done(id){
   }
 }
 
-// Fitur di toolbar belum ada implementasinya di file ini
-function testPlay(){ setStatus('Fitur ini belum tersedia di halaman ini', true); }
-function mulaiUji(){ setStatus('Fitur ini belum tersedia di halaman ini', true); }
-function togglePause(){ setStatus('Fitur ini belum tersedia di halaman ini', true); }
+// ===== Actions =====
+async function play(id){
+  const sel = document.getElementById('deviceSelect');
+  const target = sel.value || defaultDeviceId || null;
+  try {
+    const res = await api('/api/vehicles/' + encodeURIComponent(id) + '/play', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({targetDevice: target})
+    });
+    markCalled(id);
+    setStatus(res.duplicate ? 'Permintaan sudah dikirim, menunggu perangkat memutar…' : 'Perintah panggil dikirim ke perangkat');
+  } catch(e){
+    setStatus('Gagal memanggil: ' + e.message, true);
+  }
+  render();                       // langsung pindah ke bawah
+  setTimeout(refresh, 1200);      // sinkron ulang dengan server
+}
+
+async function done(id){
+  try {
+    await api('/api/vehicles/' + encodeURIComponent(id) + '/done', {method: 'POST'});
+    calledLocal.delete(String(id));
+    saveCalled();
+    setStatus('Ditandai sudah');
+    await refresh();
+  } catch(e){
+    setStatus('Gagal: ' + e.message, true);
+  }
+}
+
+// ===== Actions =====
+async function play(id){
+  const sel = document.getElementById('deviceSelect');
+  const target = sel.value || defaultDeviceId || null;
+  try {
+    const res = await api('/api/vehicles/' + encodeURIComponent(id) + '/play', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({targetDevice: target})
+    });
+    markCalled(id);
+    setStatus(res.duplicate ? 'Permintaan sudah dikirim, menunggu perangkat memutar…' : 'Perintah panggil dikirim ke perangkat');
+  } catch(e){
+    setStatus('Gagal memanggil: ' + e.message, true);
+  }
+  render();                       // langsung pindah ke bawah
+  setTimeout(refresh, 1200);      // sinkron ulang dengan server
+}
+
+async function done(id){
+  try {
+    await api('/api/vehicles/' + encodeURIComponent(id) + '/done', {method: 'POST'});
+    calledLocal.delete(String(id));
+    saveCalled();
+    setStatus('Ditandai sudah');
+    await refresh();
+  } catch(e){
+    setStatus('Gagal: ' + e.message, true);
+  }
+}
+
+async function testPlay(gagal){
+  try {
+    const target = document.getElementById('deviceSelect').value || null;
+    await api('/api/commands', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({type:'test', plate:'N1234YK', gagal, targetDevice: target})});
+    alert('Test dikirim ke perangkat');
+  } catch(e){ alert('Gagal: '+e.message); }
+}
+
+async function mulaiUji(){
+  try {
+    const target = document.getElementById('deviceSelect').value || null;
+    await api('/api/commands', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({type:'mulai-uji', targetDevice: target})});
+    alert('Mulai Uji dikirim ke perangkat');
+  } catch(e){ alert('Gagal: '+e.message); }
+}
+
+async function togglePause(){
+  try {
+    const d = await api('/api/pause');
+    if(d.paused){
+      await api('/api/pause', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({paused: false})});
+    } else {
+      await api('/api/pause', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({paused: true})});
+    }
+    loadPause();
+  } catch(e){ alert('Gagal: '+e.message); }
+}
 
 // ===== Refresh =====
 async function refresh(){
