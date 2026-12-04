@@ -14,6 +14,7 @@
   button.secondary { background:#4a5568; }
   button.success { background:var(--ok); }
   button.ghost { background:#fff; color:var(--primary); border:1px solid var(--line); }
+  button.danger { background:var(--danger); }
 
   /* Header */
   header.app-header { position:sticky; top:0; z-index:100; background:var(--primary); color:#fff; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px 16px; }
@@ -106,6 +107,8 @@
   <button class="drawer-item" data-role="penguji" onclick="setRole('penguji')">Penguji</button>
   <button class="drawer-item" data-role="petugas" onclick="setRole('petugas')">Petugas Loket</button>
   <div class="drawer-section">Kontrol</div>
+  <button class="drawer-item" onclick="goQueue()">Lihat Antrean</button>
+  <button class="drawer-item" onclick="clearQueue()">Bersihkan Antrean</button>
   <button class="drawer-item" onclick="togglePause()" id="drawerPauseBtn">Pause Queue</button>
   <button class="drawer-item" onclick="togglePause()" id="drawerResumeBtn" style="display:none;">Resume Queue</button>
   <div class="drawer-section">Pengaturan</div>
@@ -127,6 +130,8 @@
       </div>
     </div>
     <button class="secondary" onclick="openConfigModal()">Konfigurasi</button>
+    <button class="secondary" onclick="goQueue()">Lihat Antrean</button>
+    <button class="secondary" onclick="clearQueue()">Bersihkan Antrean</button>
   </div>
 
   <div class="toolbar">
@@ -264,6 +269,17 @@ function saveConfig(){
 function startTimer(){
   clearInterval(timer);
   timer = setInterval(refresh, refreshSec * 1000);
+}
+
+// ===== Queue (halaman terpisah) =====
+function goQueue(){ window.location.href = 'queue.html'; }
+
+async function clearQueue(){
+  if(!confirm('Bersihkan semua antrean panggil?')) return;
+  try {
+    await api('/api/queue/clear', {method:'POST'});
+    await refresh();
+  } catch(e){ alert('Gagal: ' + e.message); }
 }
 
 // ===== Devices =====

@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Antrean Panggil</title>
+<style>
+  :root { --primary:#1b4b91; --bg:#f5f7fb; --text:#222; --muted:#666; --card:#fff; --ok:#2e7d32; --danger:#b00020; --line:#d5dbe6; }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; margin:0; background:var(--bg); color:var(--text); }
+
+  button { font: inherit; font-size:14px; background:var(--primary); color:#fff; border:none; border-radius:8px; padding:8px 12px; cursor:pointer; }
+  button:disabled { opacity:.55; cursor:default; }
+  button.secondary { background:#4a5568; }
+  button.ghost { background:#fff; color:var(--primary); border:1px solid var(--line); }
+  button.danger { background:var(--danger); }
+
+  header.app-header { position:sticky; top:0; z-index:100; background:var(--primary); color:#fff; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px 16px; }
+  .app-title { font-size:18px; font-weight:600; }
+  .header-right { display:flex; align-items:center; gap:8px; }
+  .back-btn { background:rgba(255,255,255,.2); color:#fff; text-decoration:none; padding:8px 12px; border-radius:8px; font-size:14px; }
+
+  .container { max-width:760px; margin:0 auto; padding:12px 16px 32px; }
+
+  .summary { display:flex; justify-content:space-between; align-items:center; gap:8px; margin:8px 2px 12px; font-size:13px; color:var(--muted); flex-wrap:wrap; }
+  .summary strong { color:var(--text); }
+  .pill { display:inline-block; padding:2px 10px; border-radius:12px; font-size:12px; font-weight:600; }
+  .pill.running { background:#dcefd8; color:#1f5e24; }
+  .pill.paused { background:#fff0c2; color:#7a5200; }
+
+  .toolbar { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
+
+  .queue-row { background:var(--card); border-radius:10px; padding:12px 14px; margin-bottom:8px; box-shadow:0 1px 3px rgba(0,0,0,.08); }
+  .queue-row .plate { font-size:17px; font-weight:700; letter-spacing:.02em; overflow-wrap:anywhere; }
+  .queue-meta { font-size:12px; color:var(--muted); margin-top:4px; }
+  .queue-meta span + span::before { content:" · "; }
+
+  .empty { background:#fff; border-radius:10px; padding:24px; text-align:center; color:var(--muted); }
+  .error { background:#fbe3e3; color:var(--danger); border-radius:10px; padding:12px 14px; margin-bottom:10px; font-size:13px; }
+</style>
+</head>
+<body>
+
+<header class="app-header">
+  <div class="app-title">Antrean Panggil</div>
+  <div class="header-right">
+    <a class="back-btn" href="index.html">← Kembali</a>
+  </div>
+</header>
+
+<main class="container">
+  <div class="summary">
+    <span><strong id="queueCount">0</strong> antrean · <span id="pauseState" class="pill running">RUNNING</span></span>
+    <span id="lastUpdate">—</span>
+  </div>
+
+  <div class="toolbar">
+    <button onclick="load()">Refresh</button>
+    <button class="secondary" onclick="togglePause()">Pause / Resume</button>
+    <button class="danger" onclick="clearQueue()">Bersihkan Antrean</button>
+  </div>
+
+  <div id="queueList"></div>
+</main>
+
+<script>
+const API = '';
+const HARDCODED_KEY = 'panggilan-dev-key-2026-change-me';
+
+let devices = [];
+let paused = false;
+let timer = null;
+
+function esc(s){ return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+async function api(path, opts = {}){
+  const headers = Object.assign({'X-API-Key': HARDCODED_KEY, 'User-Agent': 'Pemanggila-Web'}, opts.headers || {});
+  const res = await fetch(API + path, Object.assign({}, opts, {headers}));
+  if(!res.ok) throw new Error('HTTP ' + res.status);
+  return res.json();
+}
+
+function plateFrom(v){ return (v.raw && (v.raw['NOMOR KENDARAAN'] || v.raw['plate'])) || v.id; }
+function hasPendingPlay(v){ return !!(v.playRequestedAt && !v.playedAt); }
+
+async function load(){
+  const list = document.getElementById('queueList');
+  try {
+    const [vehicles, devs, pause] = await Promise.all([
+      api('/api/vehicles'),
+      api('/api/devices').catch(() => ({devices: []})),
+      api('/api/pause').catch(() => ({paused: false}))
+    ]);
+    devices = devs.devices || [];
+    paused = !!pause.paused;
+    renderPause();
+
+    const items = (vehicles.items || [])
+      .filter(hasPendingPlay)
+      .sort((a, b) => String(a.playRequestedAt) < String(b.playRequestedAt) ? -1 : 1);
+
+    document.getElementById('queueCount').textContent = String(items.length);
+    document.getElementById('lastUpdate').textContent = 'Diperbarui ' + new Date().toLocaleTimeString('id-ID');
+
+    if(!items.length){
+      list.innerHTML = '<div class="empty">Antrean kosong</div>';
+      return;
+    }
+    list.innerHTML = items.map(v => {
+      const dev = v.playTargetDevice ? devices.find(x => x.id === v.playTargetDevice) : null;
+      const target = v.playTargetDevice ? (dev && dev.name ? dev.name : v.playTargetDevice) : 'Semua perangkat';
+      const when = v.playRequestedAt ? new Date(v.playRequestedAt).toLocaleTimeString('id-ID') : '-';
+      return '<div class="queue-row">'
+        + '<div class="plate">' + esc(plateFrom(v)) + '</div>'
+        + '<div class="queue-meta">'
+        +   '<span>' + esc(v.id) + '</span>'
+        +   '<span>' + esc(target) + '</span>'
+        +   '<span>diminta ' + esc(when) + '</span>'
+        + '</div>'
+        + '</div>';
+    }).join('');
+  } catch(e){
+    list.innerHTML = '<div class="error">Gagal memuat antrean: ' + esc(e.message) + '</div>';
+  }
+}
+
+function renderPause(){
+  const el = document.getElementById('pauseState');
+  el.textContent = paused ? 'PAUSED' : 'RUNNING';
+  el.className = 'pill ' + (paused ? 'paused' : 'running');
+}
+
+async function togglePause(){
+  try {
+    const d = await api('/api/pause');
+    const next = !d.paused;
+    await api('/api/pause', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({paused: next})});
+    paused = next;
+    renderPause();
+  } catch(e){ alert('Gagal: ' + e.message); }
+}
+
+async function clearQueue(){
+  if(!confirm('Bersihkan semua antrean panggil?')) return;
+  try {
+    await api('/api/queue/clear', {method:'POST'});
+    await load();
+  } catch(e){ alert('Gagal: ' + e.message); }
+}
+
+function startTimer(){
+  clearInterval(timer);
+  timer = setInterval(load, 5000);
+}
+
+startTimer();
+load();
+</script>
+</body>
+</html>
