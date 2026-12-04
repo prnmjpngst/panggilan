@@ -5,444 +5,425 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pemanggilan</title>
 <style>
-  body { font-family: system-ui, sans-serif; margin: 0; background: #f5f7fb; color: #222; }
-  header { background: #1b4b91; color: #fff; padding: 14px 16px; font-size: 18px; font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
-  .container { padding: 12px; max-width: 720px; margin: 0 auto; }
-  .card { background: #fff; border-radius: 10px; padding: 12px; margin: 8px 0; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
-  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
-  button { background: #1b4b91; color: #fff; border: none; border-radius: 8px; padding: 8px 12px; cursor: pointer; font-size: 14px; }
-  button.secondary { background: #555; }
-  button.danger { background: #b00020; }
-  button.success { background: #2e7d32; }
-  .badge { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 12px; margin-left: 6px; }
-  .gagal { background: #f2d6d3; color: #7a1f1f; }
-  .lulus { background: #dcefd8; color: #1f5e24; }
-  .done { background: #efefef; color: #555; }
-  .status { font-size: 12px; color: #666; margin-top: 4px; }
-  .paused-badge { background: #f5a623; color: #222; padding: 2px 6px; border-radius: 6px; font-size: 11px; margin-left: 6px; }
+  :root { --primary:#1b4b91; --bg:#f5f7fb; --text:#222; --muted:#666; --card:#fff; --ok:#2e7d32; --danger:#b00020; --line:#d5dbe6; }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; margin:0; background:var(--bg); color:var(--text); }
+
+  button { font: inherit; font-size:14px; background:var(--primary); color:#fff; border:none; border-radius:8px; padding:8px 12px; cursor:pointer; }
+  button:disabled { opacity:.55; cursor:default; }
+  button.secondary { background:#4a5568; }
+  button.success { background:var(--ok); }
+  button.ghost { background:#fff; color:var(--primary); border:1px solid var(--line); }
+
+  /* Header */
+  header.app-header { position:sticky; top:0; z-index:100; background:var(--primary); color:#fff; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px 16px; }
+  .app-title { font-size:18px; font-weight:600; }
+  .header-right { display:flex; align-items:center; gap:8px; }
+  .header-role { font-size:12px; background:rgba(255,255,255,.2); padding:3px 10px; border-radius:12px; }
+  .hamburger { display:none; background:rgba(255,255,255,.2); width:36px; height:36px; padding:0; border-radius:50%; font-size:18px; align-items:center; justify-content:center; }
+
   /* Mobile side menu */
-  #mobileMenu { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.8); z-index: 1000; }
-  #mobileMenu .close { position: absolute; top: 12px; right: 12px; background: #1b4b91; color: #fff; width: 32px; height: 32px; border-radius: 50%; text-align: center; line-height: 32px; font-size: 18px; }
-  .mobile-nav { padding: 70px 16px 16px; }
-  .mobile-nav a { display: block; padding: 12px 16px; color: #fff; text-decoration: none; border-bottom: 1px solid rgba(255,255,255,.2); }
-  .mobile-nav a:hover { background: rgba(255,255,255,.1); }
-  .mobile-nav .divider { height: 1px; background: rgba(255,255,255,.2); margin: 8px 0; }
+  .overlay { display:none; position:fixed; inset:0; background:rgba(0,0,0,.45); z-index:900; }
+  .overlay.open { display:block; }
+  .drawer { position:fixed; top:0; right:0; bottom:0; width:270px; max-width:82vw; background:#fff; z-index:950; transform:translateX(100%); transition:transform .2s ease; box-shadow:-4px 0 16px rgba(0,0,0,.2); padding:16px; display:flex; flex-direction:column; }
+  .drawer.open { transform:none; }
+  .drawer-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; }
+  .drawer-section { font-size:12px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); margin:16px 0 4px; }
+  .drawer-item { display:block; width:100%; text-align:left; background:none; color:var(--text); border-radius:6px; padding:10px 12px; }
+  .drawer-item:hover { background:var(--bg); }
+  .drawer-item.active { color:var(--primary); font-weight:600; background:#e8f0fb; }
+  .icon-btn { background:var(--bg); color:var(--text); width:32px; height:32px; padding:0; border-radius:50%; font-size:18px; }
+
   /* Desktop top bar */
-  .topbar { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
-  .role-dropdown { position: relative; display: inline-block; }
-  .role-dropdown-btn { background: #1b4b91; color: #fff; padding: 8px 16px; border-radius: 8px; font-size: 14px; }
-  .role-dropdown-content { display: none; position: absolute; top: 100%; right: 0; background: #fff; min-width: 160px; box-shadow: 0 4px 6px rgba(0,0,0,.1); border-radius: 8px; padding: 8px 0; z-index: 50; }
-  .role-dropdown-content a { color: #222; padding: 8px 16px; text-decoration: none; display: block; }
-  .role-dropdown-content a:hover { background: #f5f7fb; }
-  /* Role indicator */
-  .role-indicator { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); padding: 4px 8px; border-radius: 12px; font-size: 11px; font-weight: 600; }
-  .role-indicator.penguji { background: #2e7d32; color: #fff; }
-  .role-indicator.petugas { background: #1b4b91; color: #fff; }
+  .container { max-width:760px; margin:0 auto; padding:12px 16px 32px; }
+  .topbar { display:none; align-items:center; gap:12px; margin-bottom:12px; flex-wrap:wrap; }
+  .field { font-size:14px; display:flex; gap:6px; align-items:center; }
+  .field select { padding:6px 8px; border:1px solid var(--line); border-radius:6px; font-size:14px; }
+  .role-dropdown { position:relative; }
+  .role-menu { display:none; position:absolute; top:calc(100% + 4px); left:0; min-width:190px; background:#fff; border-radius:8px; box-shadow:0 4px 12px rgba(0,0,0,.15); padding:6px; z-index:50; }
+  .role-menu.open { display:block; }
+  .role-menu button { display:block; width:100%; text-align:left; background:none; color:var(--text); border-radius:6px; padding:10px 12px; }
+  .role-menu button:hover { background:var(--bg); }
+  .role-menu button.active { color:var(--primary); font-weight:600; background:#e8f0fb; }
+
+  /* Toolbar and status */
+  .toolbar { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
+  .status-bar { font-size:12px; color:var(--primary); background:#e8f4fd; border-radius:8px; padding:8px 12px; margin-bottom:12px; }
+  .status-bar.err { background:#fbe3e3; color:var(--danger); }
+  .list-head { display:flex; justify-content:space-between; font-size:13px; color:var(--muted); margin:4px 2px 8px; }
+
+  /* List items */
+  .card { background:var(--card); border-radius:10px; padding:12px 14px; margin-bottom:8px; box-shadow:0 1px 3px rgba(0,0,0,.08); display:flex; align-items:center; gap:12px; }
+  .card.called { opacity:.65; }
+  .info { flex:1; min-width:0; }
+  .plate { font-size:17px; font-weight:700; letter-spacing:.02em; overflow-wrap:anywhere; }
+  .badge { display:inline-block; padding:2px 8px; border-radius:6px; font-size:12px; font-weight:600; margin-left:6px; vertical-align:middle; }
+  .gagal { background:#f2d6d3; color:#7a1f1f; }
+  .lulus { background:#dcefd8; color:#1f5e24; }
+  .perbaikan { background:#fff0c2; color:#7a5200; }
+  .status { font-size:12px; color:var(--muted); margin-top:4px; }
+  .tag { display:inline-block; font-size:11px; color:var(--muted); background:var(--bg); border-radius:6px; padding:2px 6px; margin-top:6px; }
+  .actions { display:flex; gap:6px; flex-shrink:0; }
+  .actions button { padding:8px 10px; }
+  .empty { background:#fff; border-radius:10px; padding:24px; text-align:center; color:var(--muted); }
+
   /* Config modal */
-  #configModal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.7); z-index: 2000; }
-  #configModal .modal { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); background: #fff; border-radius: 16px; padding: 32px; width: 90%; max-width: 400px; max-height: 90vh; overflow-y: auto; }
-  #configModal .close { float: right; font-size: 24px; color: #777; cursor: pointer; }
-  .config-group { margin-bottom: 20px; }
-  .config-group h4 { color: #1b4b91; margin-bottom: 8px; padding-bottom: 4px; border-bottom: 1px solid #eee; }
-  .select-wrapper { position: relative; }
-  .select-wrapper select { width: 100%; padding: 8px 12px; border: 1px solid #ddd; border-radius: 6px; font-size: 14px; }
-  .select-wrapper label { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: #999; pointer-events: none; transition: 0.2s; }
-  .select-wrapper select:focus + label { top: 0; font-size: 12px; color: #1b4b91; }
-  .select-wrapper select:valid + label { top: 0; font-size: 12px; color: #1b4b91; }
-  .btn-save { width: 100%; padding: 10px; background: #1b4b91; color: #fff; border: none; border-radius: 8px; font-size: 15px; margin-top: 8px; }
-  .btn-cancel { width: 100%; padding: 10px; background: #f5f7fb; color: #222; border: 1px solid #ddd; border-radius: 8px; font-size: 15px; margin-top: 8px; }
-  .setting-row { display: flex; gap: 12px; align-items: center; margin: 8px 0; }
-  .setting-row label { flex: 1; font-size: 14px; }
-  .setting-row .value { flex: 1; text-align: right; font-family: monospace; }
-  .status-bar { padding: 8px 12px; background: #e8f4fd; border-radius: 8px; margin-bottom: 12px; font-size: 12px; color: #1b4b91; }
+  .modal-backdrop { display:none; position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:1100; align-items:center; justify-content:center; padding:16px; }
+  .modal-backdrop.open { display:flex; }
+  .modal { background:#fff; border-radius:14px; padding:20px; width:100%; max-width:400px; }
+  .modal h2 { margin:0 0 8px; font-size:18px; }
+  .modal label { display:block; font-size:13px; color:var(--muted); margin:14px 0 4px; }
+  .modal select { width:100%; padding:8px 10px; border:1px solid var(--line); border-radius:6px; font-size:14px; }
+  .modal-actions { display:flex; gap:8px; justify-content:flex-end; margin-top:20px; }
+
+  /* Responsive */
+  @media (max-width: 600px) {
+    .hamburger { display:flex; }
+    .container { padding:12px 16px 32px; }
+  }
+  @media (min-width: 601px) {
+    .header-role, .hamburger, .drawer, .overlay { display:none !important; }
+    .topbar { display:flex; }
+  }
 </style>
 </head>
 <body>
-<header>Pemanggilan</header>
 
-<!-- Mobile side menu (visible on small screens) -->
-<div id="mobileMenu">
-  <div class="close" onclick="closeMobileMenu()">×</div>
-  <div class="mobile-nav">
-    <a href="#" onclick="openConfigModal()" style="color:#fff; font-weight:600;">Setel Konfigurasi</a>
-    <a onclick="setRole('penguji')">Role: Penguji</a>
-    <a onclick="setRole('petugas')">Role: Petugas Loket</a>
-    <div class="divider"></div>
-    <a onclick="openConfigModal()">⚙️ Konfigurasi Lanjut</a>
+<header class="app-header">
+  <div class="app-title">Pemanggilan</div>
+  <div class="header-right">
+    <span id="headerRole" class="header-role">Penguji</span>
+    <button class="hamburger" onclick="openMenu()" aria-label="Buka menu">☰</button>
   </div>
-</div>
+</header>
 
-<!-- Config Modal -->
-<div id="configModal">
-  <div class="modal">
-    <span class="close" onclick="closeConfigModal()">&times;</span>
-    <h2>Konfigurasi</h2>
-    
-    <div class="config-group">
-      <h4>Role</h4>
-      <div class="select-wrapper">
-        <select id="configRole">
-          <option value="penguji">Penguji</option>
-          <option value="petugas">Petugas Loket</option>
-        </select>
-        <label>Role</label>
+<!-- Mobile side menu -->
+<div id="overlay" class="overlay" onclick="closeMenu()"></div>
+<aside id="drawer" class="drawer" aria-label="Menu">
+  <div class="drawer-head">
+    <strong>Menu</strong>
+    <button class="icon-btn" onclick="closeMenu()" aria-label="Tutup menu">×</button>
+  </div>
+  <div class="drawer-section">Role</div>
+  <button class="drawer-item" data-role="penguji" onclick="setRole('penguji')">Penguji</button>
+  <button class="drawer-item" data-role="petugas" onclick="setRole('petugas')">Petugas Loket</button>
+  <div class="drawer-section">Pengaturan</div>
+  <button class="drawer-item" onclick="openConfigModal()">Konfigurasi</button>
+</aside>
+
+<main class="container">
+
+  <!-- Desktop top bar -->
+  <div class="topbar">
+    <label class="field">Perangkat
+      <select id="deviceSelect"><option value="">Semua</option></select>
+    </label>
+    <div class="role-dropdown">
+      <button id="roleBtn" onclick="toggleRoleMenu(event)" aria-haspopup="true">Role: Penguji ▾</button>
+      <div id="roleMenu" class="role-menu">
+        <button data-role="penguji" onclick="setRole('penguji')">Penguji</button>
+        <button data-role="petugas" onclick="setRole('petugas')">Petugas Loket</button>
       </div>
     </div>
-    
-    <div class="config-group">
-      <h4>Perangkat Default</h4>
-      <div class="select-wrapper">
-        <select id="configDevice">
-          <!-- Options loaded dynamically -->
-        </select>
-        <label>Perangkat</label>
-      </div>
-    </div>
-    
-    <div class="config-group">
-      <h4>Tampilkan</h4>
-      <div class="setting-row">
-        <label>Auto-refresh (detik)</label>
-        <select id="configRefresh">
-          <option value="5">5</option>
-          <option value="10">10</option>
-          <option value="15">15</option>
-          <option value="30">30</option>
-          <option value="60">60</option>
-        </select>
-      </div>
-    </div>
-    
-    <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 24px;">
-      <button class="btn-cancel" onclick="closeConfigModal">Batal</button>
-      <button class="btn-save" onclick="saveConfig">Simpan</button>
+    <button class="secondary" onclick="openConfigModal()">Konfigurasi</button>
+  </div>
+
+  <div class="toolbar">
+    <button onclick="refresh()">Refresh</button>
+    <button class="secondary" onclick="testPlay(false)">Test Loket</button>
+    <button class="secondary" onclick="testPlay(true)">Test Ruang Penguji</button>
+    <button class="secondary" onclick="mulaiUji()">Mulai Uji</button>
+    <button class="secondary" onclick="togglePause()">Pause Queue</button>
+  </div>
+
+  <div id="statusbar" class="status-bar">Memuat...</div>
+  <div id="listHead" class="list-head"></div>
+  <div id="list"></div>
+</main>
+
+<!-- Config modal -->
+<div id="configModal" class="modal-backdrop" onclick="if(event.target===this) closeConfigModal()">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="cfgTitle">
+    <h2 id="cfgTitle">Konfigurasi</h2>
+    <label for="configDevice">Perangkat default</label>
+    <select id="configDevice"><option value="">Semua</option></select>
+    <label for="configRefresh">Auto-refresh (detik)</label>
+    <select id="configRefresh">
+      <option value="5">5</option>
+      <option value="10">10</option>
+      <option value="15">15</option>
+      <option value="30">30</option>
+      <option value="60">60</option>
+    </select>
+    <div class="modal-actions">
+      <button class="ghost" onclick="closeConfigModal()">Batal</button>
+      <button onclick="saveConfig()">Simpan</button>
     </div>
   </div>
 </div>
-
-<!-- Top bar with device select (desktop) -->
-<div class="topbar">
-  <label>Perangkat: <select id="deviceSelect"><option value="">Semua</option></select></label>
-  <div class="role-dropdown" id="roleDropdown">
-    <button class="role-dropdown-btn" onclick="toggleRoleDropdown(event)">Penguji</button>
-    <div class="role-dropdown-content" id="roleDropdownContent">
-      <a onclick="setRoleAndClose('penguji')">Penguji</a>
-      <a onclick="setRoleAndClose('petugas')">Petugas Loket</a>
-    </div>
-  </div>
-  <span id="roleIndicator" class="role-indicator penguji">Penguji</span>
-</div>
-
-<button onclick="refresh()">Refresh</button>
-<button class="secondary" onclick="testPlay(false)">Test Loket</button>
-<button class="secondary" onclick="testPlay(true)">Test Ruang Penguji</button>
-<button class="secondary" onclick="mulaiUji()">Mulai Uji</button>
-<button onclick="togglePause()" id="pauseBtn" style="background:#555;">Pause Queue</button>
-<span id="pauseStatus" class="status"></span>
-
-<div id="list"></div>
 
 <script>
-window.onerror = function(msg, src, line){
-  var el = document.getElementById('statusbar');
-  if (el) el.textContent = 'Error: ' + msg + ' (line ' + line + ')';
-};
+window.onerror = function(msg, src, line){ setStatus('Error: ' + msg + ' (baris ' + line + ')', true); };
+
 const API = '';
 const HARDCODED_KEY = 'panggilan-dev-key-2026-change-me';
-function getKey(){ return HARDCODED_KEY; }
+const ROLE_LABEL = { penguji: 'Penguji', petugas: 'Petugas Loket' };
+const LS = { role: 'panggilaRole', device: 'panggilaDefaultDevice', refresh: 'panggilaRefresh', called: 'panggilaCalled' };
 
-async function api(path, opts={}){
-  const headers = Object.assign({'X-API-Key': getKey(), 'User-Agent':'Pemanggilan-Web'}, opts.headers||{});
-  const res = await fetch(API+path, Object.assign({}, opts, {headers}));
-  if(!res.ok) throw new Error('HTTP '+res.status);
+let currentRole = 'penguji';
+let defaultDeviceId = '';
+let refreshSec = 10;
+let timer = null;
+let lastData = null;
+let calledLocal = new Set(); // ids yang sudah ditekan Panggil di perangkat ini
+
+// ===== Utilities =====
+function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
+function lsSet(k, v){ try { localStorage.setItem(k, v); } catch(e){} }
+function esc(s){ return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+function setStatus(msg, isErr){
+  const el = document.getElementById('statusbar');
+  el.textContent = msg;
+  el.classList.toggle('err', !!isErr);
+}
+
+async function api(path, opts = {}){
+  const headers = Object.assign({'X-API-Key': HARDCODED_KEY, 'User-Agent': 'Pemanggila-Web'}, opts.headers || {});
+  const res = await fetch(API + path, Object.assign({}, opts, {headers}));
+  if(!res.ok) throw new Error('HTTP ' + res.status);
   return res.json();
 }
 
-function esc(s){ return (s||'').toString().replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+// ===== Data helpers =====
+function plateFrom(v){ return (v.raw && (v.raw['NOMOR KENDARAAN'] || v.raw['plate'])) || v.id; }
+function resultFrom(v){ return String((v.raw && (v.raw['HASIL UJI'] || v.raw['result'])) || ''); }
+function isLulus(v){ return resultFrom(v).toUpperCase() === 'LULUS'; }
+function isPanggil(v){ return resultFrom(v).toUpperCase() === 'PANGGIL'; }
+function hasPendingPlay(v){ return !!(v.playRequestedAt && !v.playedAt); }
+function isCalled(v){ return !!(v.playRequestedAt || v.playedAt || calledLocal.has(String(v.id))); }
+function changeTime(v){ return String(v.updatedAt || v.lastSync || ''); }
 
-// ===== ROLE & CONFIG MANAGEMENT =====
-let currentRole = 'penguji'; // default, loaded from localStorage
-let defaultDeviceId = ''; // loaded from localStorage / server
+// Yang sudah dipanggil turun ke bawah; sisanya urut waktu perubahan/sync terbaru di atas
+function compareItems(a, b){
+  const ca = isCalled(a) ? 1 : 0, cb = isCalled(b) ? 1 : 0;
+  if(ca !== cb) return ca - cb;
+  const A = changeTime(a), B = changeTime(b);
+  return A < B ? 1 : A > B ? -1 : 0;
+}
 
+function visibleItems(){
+  const open = ((lastData && lastData.items) || []).filter(v => v.status !== 'done');
+  const list = currentRole === 'petugas' ? open.filter(isLulus) : open.filter(v => !isLulus(v));
+  return list.sort(compareItems);
+}
+
+// ===== Role =====
 function setRole(role){
+  if(!ROLE_LABEL[role]) return;
   currentRole = role;
-  localStorage.setItem('panggilaRole', role);
-  updateRoleIndicator();
-  refresh(); // reload list with new role
+  lsSet(LS.role, role);
+  updateRoleUI();
+  closeMenu();
+  closeRoleMenu();
+  render();
 }
 
-function toggleRoleDropdown(e){
+function updateRoleUI(){
+  document.getElementById('headerRole').textContent = ROLE_LABEL[currentRole];
+  document.getElementById('roleBtn').textContent = 'Role: ' + ROLE_LABEL[currentRole] + ' ▾';
+  document.querySelectorAll('[data-role]').forEach(el => el.classList.toggle('active', el.dataset.role === currentRole));
+}
+
+function toggleRoleMenu(e){
   e.stopPropagation();
-  var dd = document.getElementById('roleDropdownContent');
-  dd.style.display = (dd.style.display === 'block') ? 'none' : 'block';
+  document.getElementById('roleMenu').classList.toggle('open');
 }
-function setRoleAndClose(role){
-  setRole(role);
-  toggleRoleDropdown(event);
+function closeRoleMenu(){ document.getElementById('roleMenu').classList.remove('open'); }
+
+// ===== Mobile side menu =====
+function openMenu(){
+  document.getElementById('drawer').classList.add('open');
+  document.getElementById('overlay').classList.add('open');
 }
-function updateRoleIndicator(){
-  var ind = document.getElementById('roleIndicator');
-  if(currentRole === 'penguji'){
-    ind.className = 'role-indicator penguji';
-    ind.textContent = 'Penguji';
-  } else {
-    ind.className = 'role-indicator petugas';
-    ind.textContent = 'Petugas Loket';
-  }
-  var btn = document.querySelector('.role-dropdown-btn');
-  if(btn) btn.textContent = currentRole === 'penguji' ? 'Penguji' : 'Petugas Loket';
+function closeMenu(){
+  document.getElementById('drawer').classList.remove('open');
+  document.getElementById('overlay').classList.remove('open');
 }
 
-// ===== CONFIG MODAL =====
-function openConfigModal(){
-  loadConfig();
-  document.getElementById('configModal').style.display = 'block';
-  // Pre-select current role
-  document.getElementById('configRole').value = currentRole;
+// ===== Config modal =====
+async function openConfigModal(){
+  closeMenu();
+  closeRoleMenu();
+  document.getElementById('configRefresh').value = String(refreshSec);
+  const sel = document.getElementById('configDevice');
+  try { fillSelect(sel, await fetchDevices(), defaultDeviceId); }
+  catch(e){ fillSelect(sel, [], defaultDeviceId); }
+  document.getElementById('configModal').classList.add('open');
 }
-function closeConfigModal(){
-  document.getElementById('configModal').style.display = 'none';
-}
-async function loadConfig(){
-  // Load role from localStorage
-  var savedRole = localStorage.getItem('panggilaRole');
-  if(savedRole) setRole(savedRole);
-  
-  // Load devices
-  try {
-    var d = await api('/api/devices');
-    var sel = document.getElementById('configDevice');
-    sel.innerHTML = '<option value="">Semua</option>';
-    (d.devices||[]).forEach(dev=>{
-      var opt = document.createElement('option');
-      opt.value = dev.id;
-      opt.textContent = dev.name + (dev.online?' (online)':' (offline)');
-      // Pre-select default device
-      if(dev.id === localStorage.getItem('panggilaDefaultDevice')) opt.selected = true;
-      sel.appendChild(opt);
-    });
-    // Set default device from localStorage
-    var savedDevice = localStorage.getItem('panggilaDefaultDevice');
-    if(savedDevice) defaultDeviceId = savedDevice;
-  } catch(e){}
-}
+function closeConfigModal(){ document.getElementById('configModal').classList.remove('open'); }
 function saveConfig(){
-  var role = document.getElementById('configRole').value;
-  var device = document.getElementById('configDevice').value;
-  
-  setRole(role);
-  localStorage.setItem('panggilaDefaultDevice', device);
-  defaultDeviceId = device;
-  
-  alert('Konfigurasi disimpan');
+  defaultDeviceId = document.getElementById('configDevice').value;
+  lsSet(LS.device, defaultDeviceId);
+  refreshSec = Number(document.getElementById('configRefresh').value) || 10;
+  lsSet(LS.refresh, String(refreshSec));
+  startTimer();
   closeConfigModal();
+  setStatus('Konfigurasi disimpan');
+}
+function startTimer(){
+  clearInterval(timer);
+  timer = setInterval(refresh, refreshSec * 1000);
 }
 
-// Initialize role from localStorage on load
-(function(){
-  var saved = localStorage.getItem('panggilaRole');
-  if(saved) setRole(saved);
-})();
-
-// ===== BUILD LIST HTML =====
-function buildListHtml(d){
-  // Utility: check if play already pending for this vehicle
-  function hasPendingPlay(v){
-    return v.playRequestedAt && !v.playedAt;
-  }
-  
-  function plateFrom(v){
-    return (v.raw && (v.raw['NOMOR KENDARAAN']||v.raw['plate']||v.id)) || v.id;
-  }
-  function resultFrom(v){
-    return (v.raw && (v.raw['HASIL UJI']||v.raw['result'])) || '';
-  }
-  function isPanggil(v){
-    return String(resultFrom(v)).toUpperCase()==='PANGGIL';
-  }
-  function isLulus(v){
-    return String(resultFrom(v)).toUpperCase()==='LULUS';
-  }
-  
-  // Order items: by updatedAt descending (most recent first), then by play state
-  // When panggil is pressed, move to bottom
-  var items = (d.items||[]).sort((a,b)=>{
-    // Primary: updatedAt descending
-    var A = a.updatedAt || a.lastSync || '';
-    var B = b.updatedAt || b.lastSync || '';
-    if(A > B) return -1;
-    if(A < B) return 1;
-    // Secondary: playedAt null first (pending), then played
-    var Ap = a.playedAt || '', Bp = b.playedAt || '';
-    if(Ap < Bp) return -1; // no playedAt first
-    if(Ap > Bp) return 1;
-    return 0;
+// ===== Devices =====
+async function fetchDevices(){
+  const d = await api('/api/devices');
+  return d.devices || [];
+}
+function fillSelect(sel, devices, selected){
+  const cur = selected ?? sel.value;
+  sel.innerHTML = '<option value="">Semua</option>';
+  devices.forEach(dev => {
+    const o = document.createElement('option');
+    o.value = dev.id;
+    o.textContent = dev.name + (dev.online ? ' (online)' : ' (offline)');
+    sel.appendChild(o);
   });
-  
-  var html = '';
-  
-  if(currentRole === 'penguji'){
-    // --- PENGUJI VIEW ---
-    // Show panggil items and perbaikan items
-    var panggilItems = items.filter(v=> v.status!=='done' && isPanggil(v));
-    var perbaikanItems = items.filter(v=> v.status!=='done' && !isPanggil(v) && !isLulus(v));
-    var lulusItems = items.filter(v=> isLulus(v) && v.status!=='done');
-    
-    // Render panggil items (with panggil button)
-    html += '<h3>Panggil</h3>';
-    if(panggilItems.length > 0){
-      panggilItems.forEach(v=>{
-        var p = plateFrom(v);
-        var r = resultFrom(v);
-        var cls = isPanggil(v) ? 'gagal' : 'lulus';
-        var pending = hasPendingPlay(v);
-        html += '<div class="card">';
-        html += '<div><strong>' + esc(p) + '</strong> <span class="badge ' + cls + '">' + esc(r) + '</span></div>';
-        html += '<div class="status">Status: ' + esc(v.status) + ' (called ' + (v.calledCount||0) + 'x)';
-        if(pending) html += ' | Menunggu putar...';
-        html += '</div>';
-        html += '<div class="row">';
-        html += '<button onclick="play(' + esc(v.id) + '"' + (pending ? ' disabled' : '') + '>' + (pending ? 'Menunggu...' : 'Panggil') + '</button>';
-        html += '</div></div>';
-      });
-    } else {
-      html += '<div class="card">Tidak ada data Panggil</div>';
-    }
-    
-    // Render perbaikan items (also shown for penguji)
-    var hasPerbaikan = perbaikanItems.length > 0;
-    if(hasPerbaikan){
-      html += '<h3>Perbaikan</h3>';
-      perbaikanItems.forEach(v=>{
-        var p = plateFrom(v);
-        var r = resultFrom(v);
-        var cls = isPanggil(v) ? 'gagal' : 'lulus';
-        html += '<div class="card">';
-        html += '<div><strong>' + esc(p) + '</strong> <span class="badge ' + cls + '">' + esc(r) + '</span></div>';
-        html += '<div class="status">Status: ' + esc(v.status) + ' (called ' + (v.calledCount||0) + 'x)</div>';
-        html += '<div class="row">';
-        html += '<button onclick="play(' + esc(v.id) + ')"' + (hasPendingPlay(v) ? ' disabled' : '') + '>' + (hasPendingPlay(v) ? 'Menunggu...' : 'Panggil') + '</button>';
-        html += '</div></div>';
-      });
-    }
-    
-    // Render lulus items (shown but not the main focus)
-    if(lulusItems.length > 0){
-      html += '<h3>Lulus</h3>';
-      lulusItems.forEach(v=>{
-        var p = plateFrom(v);
-        var r = resultFrom(v);
-        html += '<div class="card">';
-        html += '<div><strong>' + esc(p) + '</strong> <span class="badge lulus">' + esc(r) + '</span></div>';
-        html += '<div class="status">Status: ' + esc(v.status) + ' (called ' + (v.calledCount||0) + 'x)</div>';
-        html += '<div class="row">';
-        html += '<button onclick="play(' + esc(v.id) + ')"' + (hasPendingPlay(v) ? ' disabled' : '') + '>' + (hasPendingPlay(v) ? 'Menunggu...' : 'Panggil') + '</button>';
-        html += '</div></div>';
-      });
-    }
-    
-  } else {
-    // --- PETUGAS LOKET VIEW ---
-    // Only show lulus items
-    var lulusItems = items.filter(v=> isLulus(v) && v.status!=='done');
-    
-    html += '<h3>Lulus</h3>';
-    if(lulusItems.length > 0){
-      // panggil button and sudah button side by side with list items
-      html += '<div style="display:flex; gap:6px; margin-bottom:8px; flex-wrap:wrap;">';
-      html += '<button onclick="playAllSelected()" class="secondary" style="flex:1;">Panggil Semua</button>';
-      html += '<button onclick="doneAllSelected()" class="success" style="flex:1;">Sudah Semua</button>';
-      html += '</div>';
-      
-      lulusItems.forEach(v=>{
-        var p = plateFrom(v);
-        var r = resultFrom(v);
-        html += '<div class="card" style="display:flex; justify-content:space-between; align-items:center;">';
-        html += '<div style="flex:1;"><strong>' + esc(p) + '</strong> <span class="badge lulus">' + esc(r) + '</span></div>';
-        html += '<div style="margin-left:8px;">';
-        // Panggil button - will send play command
-        html += '<button onclick="play(' + esc(v.id) + ')" class="secondary" style="flex:1;">Panggil</button>';
-        // Selesa button - mark as done
-        html += '<button onclick="done(' + esc(v.id) + ')" class="success" style="flex:1;">Selesai</button>';
-        html += '</div></div>';
-      });
-    } else {
-      html += '<div class="card">Tidak ada data Lulus</div>';
-    }
-  }
-  
-  return html;
+  sel.value = cur;
+}
+async function loadDevices(){
+  try { fillSelect(document.getElementById('deviceSelect'), await fetchDevices()); } catch(e){}
 }
 
-// ===== PLAY & DONE =====
+// ===== Called tracking (urutan turun setelah Panggil) =====
+function loadCalled(){
+  try { return new Set(JSON.parse(lsGet(LS.called) || '[]')); } catch(e){ return new Set(); }
+}
+function saveCalled(){ lsSet(LS.called, JSON.stringify([...calledLocal])); }
+function markCalled(id){ calledLocal.add(String(id)); saveCalled(); }
+function pruneCalled(items){
+  const ids = new Set(items.map(v => String(v.id)));
+  let changed = false;
+  calledLocal.forEach(id => { if(!ids.has(id)){ calledLocal.delete(id); changed = true; } });
+  if(changed) saveCalled();
+}
+
+// ===== Render =====
+function btn(act, id, label, cls, disabled){
+  return '<button class="' + cls + '" data-act="' + act + '" data-id="' + esc(id) + '"' + (disabled ? ' disabled' : '') + '>' + label + '</button>';
+}
+
+function cardHtml(v){
+  const pending = hasPendingPlay(v);
+  const called = isCalled(v);
+  const badge = isLulus(v) ? 'lulus' : isPanggil(v) ? 'gagal' : 'perbaikan';
+  const playLabel = pending ? 'Menunggu...' : 'Panggil';
+
+  let actions;
+  if(currentRole === 'petugas'){
+    actions = btn('play', v.id, playLabel, 'secondary', pending) + btn('done', v.id, 'Sudah', 'success', false);
+  } else {
+    actions = btn('play', v.id, playLabel, '', pending);
+  }
+
+  return '<div class="card' + (called ? ' called' : '') + '">'
+    + '<div class="info">'
+    +   '<div class="plate">' + esc(plateFrom(v)) + '<span class="badge ' + badge + '">' + esc(resultFrom(v) || '-') + '</span></div>'
+    +   '<div class="status">Status: ' + esc(v.status) + ' · dipanggil ' + (v.calledCount || 0) + '×' + (pending ? ' · menunggu putar…' : '') + '</div>'
+    +   (called ? '<span class="tag">Sudah dipanggil</span>' : '')
+    + '</div>'
+    + '<div class="actions">' + actions + '</div>'
+    + '</div>';
+}
+
+function render(){
+  const items = visibleItems();
+  document.getElementById('listHead').innerHTML =
+    '<span>' + (currentRole === 'petugas' ? 'Daftar Lulus' : 'Daftar Panggil') + '</span><span>' + items.length + ' data</span>';
+  const list = document.getElementById('list');
+  if(!lastData){ list.innerHTML = ''; return; }
+  list.innerHTML = items.length
+    ? items.map(cardHtml).join('')
+    : '<div class="empty">' + (currentRole === 'petugas' ? 'Tidak ada data Lulus' : 'Tidak ada data Panggil') + '</div>';
+}
+
+// Satu event listener untuk semua tombol di daftar
+document.getElementById('list').addEventListener('click', e => {
+  const b = e.target.closest('button[data-act]');
+  if(!b || b.disabled) return;
+  if(b.dataset.act === 'play') play(b.dataset.id);
+  else if(b.dataset.act === 'done') done(b.dataset.id);
+});
+
+// ===== Actions =====
 async function play(id){
+  const sel = document.getElementById('deviceSelect');
+  const target = sel.value || defaultDeviceId || null;
   try {
-    const target = document.getElementById('deviceSelect').value || null || defaultDeviceId;
-    const res = await api('/api/vehicles/'+encodeURIComponent(id)+'/play', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({targetDevice: target})});
-    if (res.duplicate) {
-      alert('Permintaan sudah dikirim sebelumnya, menunggu perangkat memutar...');
-    } else {
-      // Refresh to move played items to bottom
-      setTimeout(()=>{ refresh(); }, 1200);
-      alert('Perintah kirim ke perangkat');
-    }
-  } catch(e){ alert('Gagal: '+e.message); }
+    const res = await api('/api/vehicles/' + encodeURIComponent(id) + '/play', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({targetDevice: target})
+    });
+    markCalled(id);
+    setStatus(res.duplicate ? 'Permintaan sudah dikirim, menunggu perangkat memutar…' : 'Perintah panggil dikirim ke perangkat');
+  } catch(e){
+    setStatus('Gagal memanggil: ' + e.message, true);
+  }
+  render();                       // langsung pindah ke bawah
+  setTimeout(refresh, 1200);      // sinkron ulang dengan server
 }
 
 async function done(id){
-  try { 
-    await api('/api/vehicles/'+encodeURIComponent(id)+'/done', {method:'POST'});
-    refresh(); 
-  } catch(e){ alert('Gagal: '+e.message); }
-}
-
-// Helper: play all visible lulus items for petugas role
-function playAllSelected(){
-  alert('Fitur play all akan segera hadir');
-}
-function doneAllSelected(){
-  alert('Fitur done all akan segera hadir');
-}
-
-// ===== REFRESH & ORDERING =====
-async function refresh(){
   try {
-    const d = await api('/api/vehicles');
-    document.getElementById('statusbar').textContent = 'Sync: '+(d.lastSync||'-')+' ('+d.items.length+' data)';
-    
-    var listDiv = document.getElementById('list');
-    listDiv.innerHTML = buildListHtml(d);
-    
-    // Load devices for select
-    await loadDevices();
+    await api('/api/vehicles/' + encodeURIComponent(id) + '/done', {method: 'POST'});
+    calledLocal.delete(String(id));
+    saveCalled();
+    setStatus('Ditandai sudah');
+    await refresh();
   } catch(e){
-    document.getElementById('statusbar').textContent = 'Gagal: '+e.message;
+    setStatus('Gagal: ' + e.message, true);
   }
 }
 
-async function loadDevices(){
+// Fitur di toolbar belum ada implementasinya di file ini
+function testPlay(){ setStatus('Fitur ini belum tersedia di halaman ini', true); }
+function mulaiUji(){ setStatus('Fitur ini belum tersedia di halaman ini', true); }
+function togglePause(){ setStatus('Fitur ini belum tersedia di halaman ini', true); }
+
+// ===== Refresh =====
+async function refresh(){
   try {
-    const d = await api('/api/devices');
-    const sel = document.getElementById('deviceSelect');
-    const cur = sel.value;
-    sel.innerHTML = '<option value="">Semua</option>';
-    (d.devices||[]).forEach(dev=>{
-      var opt = document.createElement('option');
-      opt.value = dev.id;
-      opt.textContent = dev.name + (dev.online?' (online)':' (offline)');
-      sel.appendChild(opt);
-    });
-    sel.value = cur;
-  } catch(e){}
+    const d = await api('/api/vehicles');
+    lastData = d;
+    pruneCalled(d.items || []);
+    render();
+    setStatus('Sync: ' + (d.lastSync || '-') + ' (' + (d.items || []).length + ' data)');
+    await loadDevices();
+  } catch(e){
+    setStatus('Gagal memuat: ' + e.message, true);
+  }
 }
 
-// Set default device from query param or cookie if available
-(function(){
-  // Could also load from backend /api/config if needed
-})();
+// Tutup dropdown/menu saat klik di luar atau tekan Esc
+document.addEventListener('click', e => { if(!e.target.closest('.role-dropdown')) closeRoleMenu(); });
+document.addEventListener('keydown', e => {
+  if(e.key === 'Escape'){ closeMenu(); closeRoleMenu(); closeConfigModal(); }
+});
 
-setInterval(refresh, 10000);
-refresh();
+// ===== Init =====
+(function init(){
+  const r = lsGet(LS.role);
+  if(ROLE_LABEL[r]) currentRole = r;
+  defaultDeviceId = lsGet(LS.device) || '';
+  const rs = Number(lsGet(LS.refresh));
+  if(rs > 0) refreshSec = rs;
+  calledLocal = loadCalled();
+  updateRoleUI();
+  startTimer();
+  refresh();
+})();
 </script>
 </body>
 </html>
