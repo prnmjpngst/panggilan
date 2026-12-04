@@ -46,10 +46,8 @@
   .role-menu button:hover { background:var(--bg); }
   .role-menu button.active { color:var(--primary); font-weight:600; background:#e8f0fb; }
 
-  /* Toolbar and status */
+  /* Toolbar */
   .toolbar { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
-  .status-bar { font-size:12px; color:var(--primary); background:#e8f4fd; border-radius:8px; padding:8px 12px; margin-bottom:12px; }
-  .status-bar.err { background:#fbe3e3; color:var(--danger); }
   .list-head { display:flex; justify-content:space-between; font-size:13px; color:var(--muted); margin:4px 2px 8px; }
 
   /* List items */
@@ -107,6 +105,9 @@
   <div class="drawer-section">Role</div>
   <button class="drawer-item" data-role="penguji" onclick="setRole('penguji')">Penguji</button>
   <button class="drawer-item" data-role="petugas" onclick="setRole('petugas')">Petugas Loket</button>
+  <div class="drawer-section">Kontrol</div>
+  <button class="drawer-item" onclick="togglePause()" id="drawerPauseBtn">Pause Queue</button>
+  <button class="drawer-item" onclick="togglePause()" id="drawerResumeBtn" style="display:none;">Resume Queue</button>
   <div class="drawer-section">Pengaturan</div>
   <button class="drawer-item" onclick="openConfigModal()">Konfigurasi</button>
 </aside>
@@ -133,10 +134,8 @@
     <button class="secondary" onclick="testPlay(false)">Test Loket</button>
     <button class="secondary" onclick="testPlay(true)">Test Ruang Penguji</button>
     <button class="secondary" onclick="mulaiUji()">Mulai Uji</button>
-    <button class="secondary" onclick="togglePause()">Pause Queue</button>
   </div>
 
-  <div id="statusbar" class="status-bar">Memuat...</div>
   <div id="listHead" class="list-head"></div>
   <div id="list"></div>
 </main>
@@ -163,8 +162,6 @@
 </div>
 
 <script>
-window.onerror = function(msg, src, line){ setStatus('Error: ' + msg + ' (baris ' + line + ')', true); };
-
 const API = '';
 const HARDCODED_KEY = 'panggilan-dev-key-2026-change-me';
 const ROLE_LABEL = { penguji: 'Penguji', petugas: 'Petugas Loket' };
@@ -181,12 +178,6 @@ let calledLocal = new Set(); // ids yang sudah ditekan Panggil di perangkat ini
 function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
 function lsSet(k, v){ try { localStorage.setItem(k, v); } catch(e){} }
 function esc(s){ return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
-
-function setStatus(msg, isErr){
-  const el = document.getElementById('statusbar');
-  el.textContent = msg;
-  el.classList.toggle('err', !!isErr);
-}
 
 async function api(path, opts = {}){
   const headers = Object.assign({'X-API-Key': HARDCODED_KEY, 'User-Agent': 'Pemanggila-Web'}, opts.headers || {});
@@ -269,7 +260,6 @@ function saveConfig(){
   lsSet(LS.refresh, String(refreshSec));
   startTimer();
   closeConfigModal();
-  setStatus('Konfigurasi disimpan');
 }
 function startTimer(){
   clearInterval(timer);
@@ -361,15 +351,14 @@ async function play(id){
   const sel = document.getElementById('deviceSelect');
   const target = sel.value || defaultDeviceId || null;
   try {
-    const res = await api('/api/vehicles/' + encodeURIComponent(id) + '/play', {
+    await api('/api/vehicles/' + encodeURIComponent(id) + '/play', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({targetDevice: target})
     });
     markCalled(id);
-    setStatus(res.duplicate ? 'Permintaan sudah dikirim, menunggu perangkat memutar…' : 'Perintah panggil dikirim ke perangkat');
   } catch(e){
-    setStatus('Gagal memanggil: ' + e.message, true);
+    console.error('Gagal memanggil:', e);
   }
   render();                       // langsung pindah ke bawah
   setTimeout(refresh, 1200);      // sinkron ulang dengan server
@@ -380,72 +369,9 @@ async function done(id){
     await api('/api/vehicles/' + encodeURIComponent(id) + '/done', {method: 'POST'});
     calledLocal.delete(String(id));
     saveCalled();
-    setStatus('Ditandai sudah');
     await refresh();
   } catch(e){
-    setStatus('Gagal: ' + e.message, true);
-  }
-}
-
-// ===== Actions =====
-async function play(id){
-  const sel = document.getElementById('deviceSelect');
-  const target = sel.value || defaultDeviceId || null;
-  try {
-    const res = await api('/api/vehicles/' + encodeURIComponent(id) + '/play', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({targetDevice: target})
-    });
-    markCalled(id);
-    setStatus(res.duplicate ? 'Permintaan sudah dikirim, menunggu perangkat memutar…' : 'Perintah panggil dikirim ke perangkat');
-  } catch(e){
-    setStatus('Gagal memanggil: ' + e.message, true);
-  }
-  render();                       // langsung pindah ke bawah
-  setTimeout(refresh, 1200);      // sinkron ulang dengan server
-}
-
-async function done(id){
-  try {
-    await api('/api/vehicles/' + encodeURIComponent(id) + '/done', {method: 'POST'});
-    calledLocal.delete(String(id));
-    saveCalled();
-    setStatus('Ditandai sudah');
-    await refresh();
-  } catch(e){
-    setStatus('Gagal: ' + e.message, true);
-  }
-}
-
-// ===== Actions =====
-async function play(id){
-  const sel = document.getElementById('deviceSelect');
-  const target = sel.value || defaultDeviceId || null;
-  try {
-    const res = await api('/api/vehicles/' + encodeURIComponent(id) + '/play', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({targetDevice: target})
-    });
-    markCalled(id);
-    setStatus(res.duplicate ? 'Permintaan sudah dikirim, menunggu perangkat memutar…' : 'Perintah panggil dikirim ke perangkat');
-  } catch(e){
-    setStatus('Gagal memanggil: ' + e.message, true);
-  }
-  render();                       // langsung pindah ke bawah
-  setTimeout(refresh, 1200);      // sinkron ulang dengan server
-}
-
-async function done(id){
-  try {
-    await api('/api/vehicles/' + encodeURIComponent(id) + '/done', {method: 'POST'});
-    calledLocal.delete(String(id));
-    saveCalled();
-    setStatus('Ditandai sudah');
-    await refresh();
-  } catch(e){
-    setStatus('Gagal: ' + e.message, true);
+    console.error('Gagal menandai selesai:', e);
   }
 }
 
@@ -468,13 +394,18 @@ async function mulaiUji(){
 async function togglePause(){
   try {
     const d = await api('/api/pause');
-    if(d.paused){
-      await api('/api/pause', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({paused: false})});
-    } else {
-      await api('/api/pause', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({paused: true})});
-    }
-    loadPause();
+    const next = !d.paused;
+    await api('/api/pause', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({paused: next})});
+    syncPauseUI(next);
   } catch(e){ alert('Gagal: '+e.message); }
+}
+
+function syncPauseUI(paused){
+  const pauseBtn = document.getElementById('drawerPauseBtn');
+  const resumeBtn = document.getElementById('drawerResumeBtn');
+  if(!pauseBtn || !resumeBtn) return;
+  pauseBtn.style.display = paused ? 'none' : 'inline-block';
+  resumeBtn.style.display = paused ? 'inline-block' : 'none';
 }
 
 // ===== Refresh =====
@@ -484,10 +415,9 @@ async function refresh(){
     lastData = d;
     pruneCalled(d.items || []);
     render();
-    setStatus('Sync: ' + (d.lastSync || '-') + ' (' + (d.items || []).length + ' data)');
     await loadDevices();
   } catch(e){
-    setStatus('Gagal memuat: ' + e.message, true);
+    console.error('Gagal memuat:', e);
   }
 }
 
@@ -508,6 +438,7 @@ document.addEventListener('keydown', e => {
   updateRoleUI();
   startTimer();
   refresh();
+  api('/api/pause').then(d => syncPauseUI(!!d.paused)).catch(()=>{});
 })();
 </script>
 </body>
