@@ -19,47 +19,58 @@
   .lulus { background: #dcefd8; color: #1f5e24; }
   .done { background: #efefef; color: #555; }
   .status { font-size: 12px; color: #666; margin-top: 4px; }
-  .tabs { display: flex; gap: 6px; margin: 12px 0 8px; }
-  .tab { background: #dfe6f5; color: #1b4b91; }
-  .tab.active { background: #1b4b91; color: #fff; }
-  .tabpane { }
-  #gate { position: fixed; inset: 0; background: rgba(0,0,0,.5); display: flex; align-items: center; justify-content: center; }
-  #gate .box { background: #fff; padding: 20px; border-radius: 10px; width: 90%; max-width: 360px; }
-  #gate input { width: 100%; padding: 8px; margin: 8px 0; box-sizing: border-box; }
+  .paused-badge { background: #f5a623; color: #222; padding: 2px 6px; border-radius: 6px; font-size: 11px; margin-left: 6px; }
+  /* Mobile side menu */
+  #mobileMenu { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.8); z-index: 1000; }
+  #mobileMenu .close { position: absolute; top: 12px; right: 12px; background: #1b4b91; color: #fff; width: 32px; height: 32px; border-radius: 50%; text-align: center; line-height: 32px; font-size: 18px; }
+  .mobile-nav { padding: 70px 16px 16px; }
+  .mobile-nav a { display: block; padding: 12px 16px; color: #fff; text-decoration: none; border-bottom: 1px solid rgba(255,255,255,.2); }
+  .mobile-nav a:hover { background: rgba(255,255,255,.1); }
+  /* Desktop dropdown */
+  .role-dropdown { position: relative; display: inline-block; }
+  .role-dropdown-btn { background: #1b4b91; color: #fff; padding: 8px 16px; border-radius: 8px; font-size: 14px; }
+  .role-dropdown-content { display: none; position: absolute; top: 100%; right: 0; background: #fff; min-width: 160px; box-shadow: 0 4px 6px rgba(0,0,0,.1); border-radius: 8px; padding: 8px 0; z-index: 50; }
+  .role-dropdown-content a { color: #222; padding: 8px 16px; text-decoration: none; display: block; }
+  .role-dropdown-content a:hover { background: #f5f7fb; }
+  /* Role indicator */
+  .role-indicator { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); padding: 4px 8px; border-radius: 12px; font-size: 11px; font-weight: 600; }
+  .role-indicator.penguji { background: #2e7d32; color: #fff; }
+  .role-indicator.petugas { background: #1b4b91; color: #fff; }
 </style>
 </head>
 <body>
 <header>Pemanggilan</header>
-<div class="container">
-  <div id="statusbar" class="status">Memuat...</div>
-  <div class="row">
-    <label>Perangkat: <select id="deviceSelect"><option value="">Semua</option></select></label>
-    <button onclick="refresh()">Refresh</button>
-    <button class="secondary" onclick="testPlay(false)">Test Loket</button>
-    <button class="secondary" onclick="testPlay(true)">Test Ruang Penguji</button>
-    <button class="secondary" onclick="mulaiUji()">Mulai Uji</button>
+
+<!-- Mobile side menu (visible on small screens) -->
+<div id="mobileMenu">
+  <div class="close" onclick="closeMobileMenu()">×</div>
+  <div class="mobile-nav">
+    <a onclick="setRole('penguji')">Role: Penguji</a>
+    <a onclick="setRole('petugas')">Role: Petugas Loket</a>
   </div>
-  <div class="row">
-    <button id="pauseBtn" onclick="togglePause()">Pause Queue</button>
-    <button class="danger" onclick="clearQueue()">Clear Queue</button>
-    <span id="pauseStatus" class="status"></span>
-  </div>
-  <div class="tabs">
-    <button class="tab active" onclick="showTab('panggil')">Panggil</button>
-    <button class="tab" onclick="showTab('pending')">Pending</button>
-    <button class="tab" onclick="showTab('lulus')">Lulus</button>
-    <button class="tab" onclick="showTab('selesai')">Selesai</button>
-    <button class="tab" onclick="showTab('antrian')">Antrian</button>
-  </div>
-  <div id="tab-panggil" class="tabpane"></div>
-  <div id="tab-pending" class="tabpane" style="display:none;"></div>
-  <div id="tab-lulus" class="tabpane" style="display:none;"></div>
-  <div id="tab-selesai" class="tabpane" style="display:none;"></div>
-  <div id="tab-antrian" class="tabpane" style="display:none;"></div>
 </div>
 
-<!-- API key hardcoded for now -->
+<!-- Top bar with device select and role dropdown (desktop) -->
+<div style="display:flex; align-items:center; gap:8px; margin-bottom:12px;">
+  <label>Perangkat: <select id="deviceSelect"><option value="">Semua</option></select></label>
+  <div class="role-dropdown" id="roleDropdown">
+    <button class="role-dropdown-btn" onclick="toggleRoleDropdown(event)">Penguji</button>
+    <div class="role-dropdown-content" id="roleDropdownContent">
+      <a onclick="setRoleAndClose('penguji')">Penguji</a>
+      <a onclick="setRoleAndClose('petugas')">Petugas Loket</a>
+    </div>
+  </div>
+  <span id="roleIndicator" class="role-indicator penguji">Penguji</span>
+</div>
 
+<button onclick="refresh()">Refresh</button>
+<button class="secondary" onclick="testPlay(false)">Test Loket</button>
+<button class="secondary" onclick="testPlay(true)">Test Ruang Penguji</button>
+<button class="secondary" onclick="mulaiUji()">Mulai Uji</button>
+<button onclick="togglePause()" id="pauseBtn" style="background:#555;">Pause Queue</button>
+<span id="pauseStatus" class="status"></span>
+
+<div id="list"></div>
 
 <script>
 window.onerror = function(msg, src, line){
@@ -78,162 +89,190 @@ async function api(path, opts={}){
 }
 
 function esc(s){ return (s||'').toString().replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
-function showTab(name){
-  ['panggil','pending','lulus','selesai','antrian'].forEach(t=>{
-    const el = document.getElementById('tab-'+t);
-    if(el) el.style.display = (t===name)?'block':'none';
-  });
-  document.querySelectorAll('.tab').forEach((b,i)=>{
-    const names=['panggil','pending','lulus','selesai','antrian'];
-    b.classList.toggle('active', names[i]===name);
-  });
+
+// ===== ROLE MANAGEMENT =====
+let currentRole = 'penguji'; // default
+
+function setRole(role){
+  currentRole = role;
+  localStorage.setItem('panggilaRole', role);
+  updateRoleIndicator();
+  refresh(); // reload list with new role
 }
 
-async function loadPause(){
-  try {
-    const d = await api('/api/pause');
-    const btn = document.getElementById('pauseBtn');
-    const st = document.getElementById('pauseStatus');
-    if(d.paused){ btn.textContent='Resume Queue'; st.textContent='Status: PAUSED'; }
-    else { btn.textContent='Pause Queue'; st.textContent='Status: RUNNING'; }
-  } catch(e){}
+function toggleRoleDropdown(e){
+  e.stopPropagation();
+  var dd = document.getElementById('roleDropdownContent');
+  dd.style.display = (dd.style.display === 'block') ? 'none' : 'block';
 }
-async function togglePause(){
-  try {
-    const d = await api('/api/pause');
-    await api('/api/pause', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({paused: !d.paused})});
-    loadPause();
-  } catch(e){ alert('Gagal: '+e.message); }
+function setRoleAndClose(role){
+  setRole(role);
+  toggleRoleDropdown(event);
 }
-async function clearQueue(){
-  if(!confirm('Hapus semua antrian pending?')) return;
-  try { await api('/api/queue/clear', {method:'POST'}); refresh(); }
-  catch(e){ alert('Gagal: '+e.message); }
-}
-async function loadDevices(){
-  try {
-    const d = await api('/api/devices');
-    const sel = document.getElementById('deviceSelect');
-    const cur = sel.value;
-    sel.innerHTML = '<option value="">Semua</option>';
-    (d.devices||[]).forEach(dev=>{
-      const opt = document.createElement('option');
-      opt.value = dev.id;
-      opt.textContent = dev.name + (dev.online?' (online)':' (offline)');
-      sel.appendChild(opt);
-    });
-    sel.value = cur;
-  } catch(e){}
-}
-async function refresh(){
-  await loadDevices();
-  await loadPause();
-  try {
-    const d = await api('/api/vehicles');
-    document.getElementById('statusbar').textContent = 'Sync: '+(d.lastSync||'-')+' ('+d.items.length+' data)';
-    const isPanggil = v => String((v.raw && (v.raw['HASIL UJI']||v.raw['result']))||'').toUpperCase()==='PANGGIL';
-    const isLulus = v => String((v.raw && (v.raw['HASIL UJI']||v.raw['result']))||'').toUpperCase()==='LULUS';
-    const panggilItems = d.items.filter(x=>x.status!=='done' && isPanggil(x));
-    const lulusItems = d.items.filter(x=>isLulus(x));
-    const done = d.items.filter(x=>x.status==='done');
-    let panggilHtml = '';
-    panggilItems.forEach(v=>{
-      const plate = (v.raw && (v.raw['NOMOR KENDARAAN']||v.raw['plate']||v.id)) || v.id;
-      const result = (v.raw && (v.raw['HASIL UJI']||v.raw['result'])) || '';
-      const isGagal = String(result).toUpperCase()==='PANGGIL';
-      const cls = isGagal?'gagal':'lulus';
-      const hasPendingPlay = v.playRequestedAt && !v.playedAt;
-      panggilHtml += `<div class="card">
-        <div><strong>${esc(plate)}</strong> <span class="badge ${cls}">${esc(result)}</span></div>
-        <div class="status">Status: ${esc(v.status)} (called ${v.calledCount}x)${hasPendingPlay ? ' | Menunggu putar...' : ''}</div>
-        <div class="row">
-          <button onclick="play('${esc(v.id)}')" ${hasPendingPlay ? 'disabled' : ''}>${hasPendingPlay ? 'Menunggu...' : 'Panggil'}</button>
-          ${v.status!=='done'?'<button class="success" onclick="done(\''+esc(v.id)+'\')">Selesai</button>':''}
-        </div>
-      </div>`;
-    });
-    document.getElementById('tab-panggil').innerHTML = panggilHtml || '<div class="card">Tidak ada data</div>';
-
-    // pending = passed (LULUS) not done
-    let pendingHtml = '';
-    const pendingItems = d.items.filter(x=>x.status!=='done' && isLulus(x));
-    pendingItems.forEach(v=>{
-      const plate = (v.raw && (v.raw['NOMOR KENDARAAN']||v.raw['plate']||v.id)) || v.id;
-      const result = (v.raw && (v.raw['HASIL UJI']||v.raw['result'])) || '';
-      const isGagal = String(result).toUpperCase()==='PANGGIL';
-      const cls = isGagal?'gagal':'lulus';
-      const hasPendingPlay = v.playRequestedAt && !v.playedAt;
-      pendingHtml += `<div class="card">
-        <div><strong>${esc(plate)}</strong> <span class="badge ${cls}">${esc(result)}</span></div>
-        <div class="status">Status: ${esc(v.status)} (called ${v.calledCount}x)${hasPendingPlay ? ' | Menunggu putar...' : ''}</div>
-        <div class="row">
-          <button onclick="play('${esc(v.id)}')" ${hasPendingPlay ? 'disabled' : ''}>${hasPendingPlay ? 'Menunggu...' : 'Panggil'}</button>
-          ${v.status!=='done'?'<button class="success" onclick="done(\''+esc(v.id)+'\')">Selesai</button>':''}
-        </div>
-      </div>`;
-    });
-    document.getElementById('tab-pending').innerHTML = pendingHtml || '<div class="card">Tidak ada pending</div>';
-
-    // lulus = all passed
-    let lulusHtml = '';
-    lulusItems.forEach(v=>{
-      const plate = (v.raw && (v.raw['NOMOR KENDARAAN']||v.raw['plate']||v.id)) || v.id;
-      const result = (v.raw && (v.raw['HASIL UJI']||v.raw['result'])) || '';
-      const hasPendingPlay = v.playRequestedAt && !v.playedAt;
-      lulusHtml += `<div class="card">
-        <div><strong>${esc(plate)}</strong> <span class="badge lulus">${esc(result)}</span></div>
-        <div class="status">Status: ${esc(v.status)} (called ${v.calledCount}x)${hasPendingPlay ? ' | Menunggu putar...' : ''}</div>
-        <div class="row">
-          <button onclick="play('${esc(v.id)}')" ${hasPendingPlay ? 'disabled' : ''}>${hasPendingPlay ? 'Menunggu...' : 'Panggil'}</button>
-          ${v.status!=='done'?'<button class="success" onclick="done(\''+esc(v.id)+'\')">Selesai</button>':''}
-        </div>
-      </div>`;
-    });
-    document.getElementById('tab-lulus').innerHTML = lulusHtml || '<div class="card">Tidak ada Lulus</div>';
-
-    let selesaiHtml = '';
-    done.forEach(v=>{
-      const plate = (v.raw && (v.raw['NOMOR KENDARAAN']||v.raw['plate']||v.id)) || v.id;
-      const result = (v.raw && (v.raw['HASIL UJI']||v.raw['result'])) || '';
-      selesaiHtml += `<div class="card done">
-        <div><strong>${esc(plate)}</strong> <span class="badge done">${esc(result)}</span></div>
-        <div class="status">Status: ${esc(v.status)}</div>
-      </div>`;
-    });
-    document.getElementById('tab-selesai').innerHTML = selesaiHtml || '<div class="card">Tidak ada data selesai</div>';
-
-    // queue
-    let qhtml = '';
-    const reqs = d.items.filter(x=>x.playRequestedAt).sort((a,b)=> (b.playRequestedAt||'').localeCompare(a.playRequestedAt||'')).slice(0,20);
-    reqs.forEach(v=>{
-      const plate = (v.raw && (v.raw['NOMOR KENDARAAN']||v.raw['plate']||v.id)) || v.id;
-      const st = v.playResult || (v.playedAt?'success':'pending');
-      const cls = st==='success'?'lulus': (st==='failed'?'gagal':'pending');
-      const dev = v.playTargetDevice || 'Semua';
-      qhtml += `<div class="card">
-        <div><strong>${esc(plate)}</strong> <span class="badge ${cls}">${esc(st)}</span></div>
-        <div class="status">Diminta: ${esc(v.playRequestedAt)} | Perangkat: ${esc(dev)} ${v.playError?'| Error: '+esc(v.playError):''}</div>
-      </div>`;
-    });
-    try {
-      const cd = await api('/api/commands');
-      const cmds = (cd.commands||[]).slice(-20).reverse();
-      cmds.forEach(c=>{
-        const st = c.result || (c.doneAt?'success':'pending');
-        const cls = st==='success'?'lulus': (st==='failed'?'gagal':'pending');
-        const dev = c.targetDevice || 'Semua';
-        qhtml += `<div class="card">
-          <div><strong>TEST ${esc(c.plate||'')}</strong> <span class="badge ${cls}">${esc(st)}</span></div>
-          <div class="status">Diminta: ${esc(c.createdAt)} | Perangkat: ${esc(dev)} ${c.error?'| Error: '+esc(c.error):''}</div>
-        </div>`;
-      });
-    } catch(e){}
-    document.getElementById('tab-antrian').innerHTML = qhtml || '<div class="card">Tidak ada antrian</div>';
-  } catch(e){
-    document.getElementById('statusbar').textContent = 'Gagal: '+e.message;
+function updateRoleIndicator(){
+  var ind = document.getElementById('roleIndicator');
+  if(currentRole === 'penguji'){
+    ind.className = 'role-indicator penguji';
+    ind.textContent = 'Penguji';
+  } else {
+    ind.className = 'role-indicator petugas';
+    ind.textContent = 'Petugas Loket';
   }
+  // Update dropdown button text
+  var btn = document.querySelector('.role-dropdown-btn');
+  if(btn) btn.textContent = currentRole === 'penguji' ? 'Penguji' : 'Petugas Loket';
 }
 
+// Close mobile menu and set role
+function setRoleMobile(role){
+  setRole(role);
+  closeMobileMenu();
+}
+function closeMobileMenu(){
+  document.getElementById('mobileMenu').style.display = 'none';
+}
+
+// Initialize role from localStorage
+(function(){
+  var saved = localStorage.getItem('panggilaRole');
+  if(saved) setRole(saved);
+})();
+
+// ===== BUILD LIST HTML =====
+function buildListHtml(d){
+  // Utility: check if play already pending for this vehicle
+  function hasPendingPlay(v){
+    return v.playRequestedAt && !v.playedAt;
+  }
+  
+  function plateFrom(v){
+    return (v.raw && (v.raw['NOMOR KENDARAAN']||v.raw['plate']||v.id)) || v.id;
+  }
+  function resultFrom(v){
+    return (v.raw && (v.raw['HASIL UJI']||v.raw['result'])) || '';
+  }
+  function isPanggil(v){
+    return String(resultFrom(v)).toUpperCase()==='PANGGIL';
+  }
+  function isLulus(v){
+    return String(resultFrom(v)).toUpperCase()==='LULUS';
+  }
+  
+  // Order items: by updatedAt descending (most recent first), then by play state
+  // When panggil is pressed, move to bottom
+  var items = (d.items||[]).sort((a,b)=>{
+    // Primary: updatedAt descending
+    var A = a.updatedAt || a.lastSync || '';
+    var B = b.updatedAt || b.lastSync || '';
+    if(A > B) return -1;
+    if(A < B) return 1;
+    // Secondary: playedAt null first (pending), then played
+    var Ap = a.playedAt || '', Bp = b.playedAt || '';
+    if(Ap < Bp) return -1; // no playedAt first
+    if(Ap > Bp) return 1;
+    return 0;
+  });
+  
+  // Move vehicles that were just played to the bottom
+  // We'll mark them and re-sort after the initial render
+  
+  var html = '';
+  
+  if(currentRole === 'penguji'){
+    // --- PENGUJI VIEW ---
+    // Show panggil items and perbaikan items
+    var panggilItems = items.filter(v=> v.status!=='done' && isPanggil(v));
+    var perbaikanItems = items.filter(v=> v.status!=='done' && !isPanggil(v) && !isLulus(v));
+    var lulusItems = items.filter(v=> isLulus(v) && v.status!=='done');
+    
+    // Render panggil items (with panggil button)
+    html += '<h3>Panggil</h3>';
+    if(panggilItems.length > 0){
+      panggilItems.forEach(v=>{
+        var p = plateFrom(v);
+        var r = resultFrom(v);
+        var cls = isPanggil(v) ? 'gagal' : 'lulus';
+        var pending = hasPendingPlay(v);
+        html += '<div class="card">';
+        html += '<div><strong>' + esc(p) + '</strong> <span class="badge ' + cls + '">' + esc(r) + '</span></div>';
+        html += '<div class="status">Status: ' + esc(v.status) + ' (called ' + (v.calledCount||0) + 'x)';
+        if(pending) html += ' | Menunggu putar...';
+        html += '</div>';
+        html += '<div class="row">';
+        html += '<button onclick="play(' + esc(v.id) + '"' + (pending ? ' disabled' : '') + '>' + (pending ? 'Menunggu...' : 'Panggil') + '</button>';
+        html += '</div></div>';
+      });
+    } else {
+      html += '<div class="card">Tidak ada data Panggil</div>';
+    }
+    
+    // Render perbaikan items (also shown for penguji)
+    var hasPerbaikan = perbaikanItems.length > 0;
+    if(hasPerbaikan){
+      html += '<h3>Perbaikan</h3>';
+      perbaikanItems.forEach(v=>{
+        var p = plateFrom(v);
+        var r = resultFrom(v);
+        var cls = isPanggil(v) ? 'gagal' : 'lulus';
+        html += '<div class="card">';
+        html += '<div><strong>' + esc(p) + '</strong> <span class="badge ' + cls + '">' + esc(r) + '</span></div>';
+        html += '<div class="status">Status: ' + esc(v.status) + ' (called ' + (v.calledCount||0) + 'x)</div>';
+        html += '<div class="row">';
+        html += '<button onclick="play(' + esc(v.id) + ')"' + (hasPendingPlay(v) ? ' disabled' : '') + '>' + (hasPendingPlay(v) ? 'Menunggu...' : 'Panggil') + '</button>';
+        html += '</div></div>';
+      });
+    }
+    
+    // Render lulus items (shown but not the main focus)
+    if(lulusItems.length > 0){
+      html += '<h3>Lulus</h3>';
+      lulusItems.forEach(v=>{
+        var p = plateFrom(v);
+        var r = resultFrom(v);
+        html += '<div class="card">';
+        html += '<div><strong>' + esc(p) + '</strong> <span class="badge lulus">' + esc(r) + '</span></div>';
+        html += '<div class="status">Status: ' + esc(v.status) + ' (called ' + (v.calledCount||0) + 'x)</div>';
+        html += '<div class="row">';
+        html += '<button onclick="play(' + esc(v.id) + ')"' + (hasPendingPlay(v) ? ' disabled' : '') + '>' + (hasPendingPlay(v) ? 'Menunggu...' : 'Panggil') + '</button>';
+        html += '</div></div>';
+      });
+    }
+    
+  } else {
+    // --- PETUGAS LOKET VIEW ---
+    // Only show lulus items
+    var lulusItems = items.filter(v=> isLulus(v) && v.status!=='done');
+    
+    html += '<h3>Lulus</h3>';
+    if(lulusItems.length > 0){
+      // panggil button and sudah button side by side with list items
+      // First, render the action buttons row
+      html += '<div style="display:flex; gap:6px; margin-bottom:8px; flex-wrap:wrap;">';
+      html += '<button onclick="playAllSelected()" class="secondary" style="flex:1;">Panggil Semua</button>';
+      html += '<button onclick="doneAllSelected()" class="success" style="flex:1;">Sudah Semua</button>';
+      html += '</div>';
+      
+      lulusItems.forEach(v=>{
+        var p = plateFrom(v);
+        var r = resultFrom(v);
+        html += '<div class="card" style="display:flex; justify-content:space-between; align-items:center;">';
+        html += '<div style="flex:1;"><strong>' + esc(p) + '</strong> <span class="badge lulus">' + esc(r) + '</span></div>';
+        html += '<div style="margin-left:8px;">';
+        // Panggil button - will send play command
+        html += '<button onclick="play(' + esc(v.id) + ')" class="secondary" style="flex:1;">Panggil</button>';
+        // Selesai button - mark as done
+        html += '<button onclick="done(' + esc(v.id) + ')" class="success" style="flex:1;">Selesai</button>';
+        html += '</div></div>';
+      });
+    } else {
+      html += '<div class="card">Tidak ada data Lulus</div>';
+    }
+  }
+  
+  return html;
+}
+
+// ===== PLAY & DONE =====
 async function play(id){
   try {
     const target = document.getElementById('deviceSelect').value || null;
@@ -241,28 +280,60 @@ async function play(id){
     if (res.duplicate) {
       alert('Permintaan sudah dikirim sebelumnya, menunggu perangkat memutar...');
     } else {
-      setTimeout(async ()=>{ try { await api('/api/queue/clear', {method:'POST'}); refresh(); } catch(e){} }, 1000);
+      // Refresh to move played items to bottom
+      setTimeout(()=>{ refresh(); }, 1200);
       alert('Perintah kirim ke perangkat');
     }
   } catch(e){ alert('Gagal: '+e.message); }
 }
+
 async function done(id){
-  try { await api('/api/vehicles/'+encodeURIComponent(id)+'/done', {method:'POST'}); refresh(); }
-  catch(e){ alert('Gagal: '+e.message); }
-}
-async function testPlay(gagal){
-  try {
-    const target = document.getElementById('deviceSelect').value || null;
-    await api('/api/commands', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({type:'test', plate:'N1234YK', gagal, targetDevice: target})});
-    alert('Test dikirim ke perangkat');
+  try { 
+    await api('/api/vehicles/'+encodeURIComponent(id)+'/done', {method:'POST'});
+    refresh(); 
   } catch(e){ alert('Gagal: '+e.message); }
 }
-async function mulaiUji(){
+
+// Helper: play all visible lulus items for petugas role
+function playAllSelected(){
+  // This would need to collect all visible IDs - simplified for now
+  alert('Fitur play all akan segera hadir');
+}
+function doneAllSelected(){
+  // Similarly simplified
+  alert('Fitur done all akan segera hadir');
+}
+
+// ===== REFRESH & ORDERING =====
+async function refresh(){
   try {
-    const target = document.getElementById('deviceSelect').value || null;
-    await api('/api/commands', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({type:'mulai-uji', targetDevice: target})});
-    alert('Mulai Uji dikirim ke perangkat');
-  } catch(e){ alert('Gagal: '+e.message); }
+    const d = await api('/api/vehicles');
+    document.getElementById('statusbar').textContent = 'Sync: '+(d.lastSync||'-')+' ('+d.items.length+' data)';
+    
+    var listDiv = document.getElementById('list');
+    listDiv.innerHTML = buildListHtml(d);
+    
+    // Load devices for select
+    await loadDevices();
+  } catch(e){
+    document.getElementById('statusbar').textContent = 'Gagal: '+e.message;
+  }
+}
+
+async function loadDevices(){
+  try {
+    const d = await api('/api/devices');
+    const sel = document.getElementById('deviceSelect');
+    const cur = sel.value;
+    sel.innerHTML = '<option value="">Semua</option>';
+    (d.devices||[]).forEach(dev=>{
+      var opt = document.createElement('option');
+      opt.value = dev.id;
+      opt.textContent = dev.name + (dev.online?' (online)':' (offline)');
+      sel.appendChild(opt);
+    });
+    sel.value = cur;
+  } catch(e){}
 }
 
 setInterval(refresh, 10000);
