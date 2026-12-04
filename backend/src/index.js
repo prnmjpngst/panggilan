@@ -28,6 +28,40 @@ function loadData() {
 }
 function saveData(d) { fs.writeFileSync(DATA_FILE, JSON.stringify(d, null, 2)); }
 
+// A common play request only stays valid for this long. After that it is
+// considered stale and dropped, so devices that never confirm (old APKs,
+// network loss) cannot replay it forever and the web button stops showing
+// "Menunggu...".
+const PLAY_REQUEST_TTL_MS = Number(process.env.PLAY_REQUEST_TTL_MS || 120000);
+
+function clearPlayRequest(v, now = new Date().toISOString()) {
+  v.playRequestedAt = null;
+  v.playRequestId = null;
+  v.playTargetDevice = null;
+  v.updatedAt = now;
+}
+
+function expireStalePlayRequests(d) {
+  const now = Date.now();
+  let changed = false;
+  for (const id of Object.keys(d.rows || {})) {
+    const v = d.rows[id];
+    if (!v || !v.playRequestedAt) continue;
+    // Already confirmed played: settle the request.
+    if (v.playedAt) {
+      clearPlayRequest(v, new Date(now).toISOString());
+      changed = true;
+      continue;
+    }
+    const t = Date.parse(v.playRequestedAt);
+    if (!Number.isFinite(t) || now - t > PLAY_REQUEST_TTL_MS) {
+      clearPlayRequest(v, new Date(now).toISOString());
+      changed = true;
+    }
+  }
+  return changed;
+}
+
 function auth(req, res, next) {
   if (!API_KEY) return next();
   const key = req.header('X-API-Key') || req.query.apiKey;
@@ -106,6 +140,7 @@ function ingestHandler(req, res) {
       playRequestedAt: existing ? existing.playRequestedAt : null,
       playedAt: existing ? existing.playedAt : null,
       playTargetDevice: existing ? existing.playTargetDevice : null,
+      playRequestId: existing ? existing.playRequestId : null,
       playResult: existing ? existing.playResult : null,
       playError: existing ? existing.playError : null,
       createdAt: existing ? existing.createdAt : now,
@@ -132,6 +167,7 @@ app.post(['/pemanggilan/api/ingest', '/api/ingest'], auth, ingestHandler);
 // List vehicles
 function listHandler(req, res) {
   const d = loadData();
+  if (expireStalePlayRequests(d)) saveData(d);
   const status = req.query.status;
   const ids = (d.order || []).slice().reverse();
   let items = ids.map(id => d.rows[id]).filter(Boolean);
@@ -156,7 +192,9 @@ function callHandler(req, res) {
   v.status = v.status === 'done' ? 'done' : 'called';
   v.calledCount = (v.calledCount || 0) + 1;
   v.lastCalledAt = new Date().toISOString();
-  v.updatedAt = new Date().toISOString();
+  // The vehicle was announced: any pending web play request is satisfied.
+  if (v.playRequestedAt) clearPlayRequest(v, v.lastCalledAt);
+  v.updatedAt = v.lastCalledAt;
   saveData(d);
   res.json({ ok: true, vehicle: v });
 }
@@ -190,6 +228,7 @@ app.post(['/pemanggilan/api/vehicles/:id/reset', '/api/vehicles/:id/reset'], aut
 // Idempotent: if a play is already pending for this vehicle+device, return existing
 function playReqHandler(req, res) {
   const d = loadData();
+  expireStalePlayRequests(d);
   const v = d.rows[req.params.id];
   if (!v) return res.status(404).json({ error: 'not found' });
   const targetDevice = (req.body && req.body.targetDevice) || null;
@@ -200,15 +239,21 @@ function playReqHandler(req, res) {
 
   if (alreadyPending) {
     // Return existing pending request - don't create duplicate
+    saveData(d);
     return res.json({ ok: true, vehicle: v, duplicate: true });
   }
 
-  // Generate a unique play request ID for idempotency tracking
+  // Generate a unique play request ID for idempotency tracking. A new request
+  // also resets the previous played state so the UI shows it as pending again.
   const playRequestId = 'play-' + Math.random().toString(36).slice(2, 12);
-  v.playRequestedAt = new Date().toISOString();
+  const now = new Date().toISOString();
+  v.playRequestedAt = now;
   v.playTargetDevice = targetDevice;
   v.playRequestId = playRequestId;
-  v.updatedAt = new Date().toISOString();
+  v.playedAt = null;
+  v.playResult = null;
+  v.playError = null;
+  v.updatedAt = now;
   saveData(d);
   res.json({ ok: true, vehicle: v, playRequestId });
 }
@@ -222,7 +267,9 @@ function playedHandler(req, res) {
   v.playedAt = new Date().toISOString();
   v.playResult = body.success === false ? 'failed' : 'success';
   v.playError = body.error || null;
-  v.updatedAt = new Date().toISOString();
+  // Terminal: drop the request so it is never replayed and the web button
+  // stops showing "Menunggu...".
+  clearPlayRequest(v, v.playedAt);
   saveData(d);
   res.json({ ok: true, vehicle: v });
 }
@@ -319,6 +366,7 @@ app.post(['/pemanggilan/api/queue/clear', '/api/queue/clear'], auth, (req, res) 
     if (v.playRequestedAt && !v.playedAt) {
       v.playRequestedAt = null;
       v.playTargetDevice = null;
+      v.playRequestId = null;
       v.playResult = null;
       v.playError = null;
       v.updatedAt = new Date().toISOString();
