@@ -25,6 +25,8 @@ data class AppConfig(
     val ownerColumn: String = "NOMOR WA",
     val gagalValue: String = "PANGGIL",
     val lulusValue: String = "LULUS",
+    val defaultDeviceId: String = "",
+    val defaultDeviceName: String = "",
 )
 
 object ConfigKeys {
@@ -41,6 +43,8 @@ object ConfigKeys {
     val OWNER_COL = stringPreferencesKey("owner_col")
     val GAGAL_VAL = stringPreferencesKey("gagal_val")
     val LULUS_VAL = stringPreferencesKey("lulus_val")
+    val DEFAULT_DEVICE_ID = stringPreferencesKey("default_device_id")
+    val DEFAULT_DEVICE_NAME = stringPreferencesKey("default_device_name")
 }
 
 fun Context.configFlow(): Flow<AppConfig> = dataStore.data.map { p ->
@@ -58,6 +62,8 @@ fun Context.configFlow(): Flow<AppConfig> = dataStore.data.map { p ->
         ownerColumn = p[ConfigKeys.OWNER_COL] ?: "NOMOR WA",
         gagalValue = p[ConfigKeys.GAGAL_VAL] ?: "PANGGIL",
         lulusValue = p[ConfigKeys.LULUS_VAL] ?: "LULUS",
+        defaultDeviceId = p[ConfigKeys.DEFAULT_DEVICE_ID] ?: "",
+        defaultDeviceName = p[ConfigKeys.DEFAULT_DEVICE_NAME] ?: "",
     )
 }
 
@@ -76,5 +82,7 @@ suspend fun Context.saveConfig(c: AppConfig) {
         p[ConfigKeys.OWNER_COL] = c.ownerColumn
         p[ConfigKeys.GAGAL_VAL] = c.gagalValue
         p[ConfigKeys.LULUS_VAL] = c.lulusValue
+        p[ConfigKeys.DEFAULT_DEVICE_ID] = c.defaultDeviceId
+        p[ConfigKeys.DEFAULT_DEVICE_NAME] = c.defaultDeviceName
     }
 }

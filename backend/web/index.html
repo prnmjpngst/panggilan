@@ -6,7 +6,7 @@
 <title>Pemanggilan</title>
 <style>
   body { font-family: system-ui, sans-serif; margin: 0; background: #f5f7fb; color: #222; }
-  header { background: #1b4b91; color: #fff; padding: 14px 16px; font-size: 18px; font-weight: 600; }
+  header { background: #1b4b91; color: #fff; padding: 14px 16px; font-size: 18px; font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
   .container { padding: 12px; max-width: 720px; margin: 0 auto; }
   .card { background: #fff; border-radius: 10px; padding: 12px; margin: 8px 0; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
   .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
@@ -26,7 +26,9 @@
   .mobile-nav { padding: 70px 16px 16px; }
   .mobile-nav a { display: block; padding: 12px 16px; color: #fff; text-decoration: none; border-bottom: 1px solid rgba(255,255,255,.2); }
   .mobile-nav a:hover { background: rgba(255,255,255,.1); }
-  /* Desktop dropdown */
+  .mobile-nav .divider { height: 1px; background: rgba(255,255,255,.2); margin: 8px 0; }
+  /* Desktop top bar */
+  .topbar { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
   .role-dropdown { position: relative; display: inline-block; }
   .role-dropdown-btn { background: #1b4b91; color: #fff; padding: 8px 16px; border-radius: 8px; font-size: 14px; }
   .role-dropdown-content { display: none; position: absolute; top: 100%; right: 0; background: #fff; min-width: 160px; box-shadow: 0 4px 6px rgba(0,0,0,.1); border-radius: 8px; padding: 8px 0; z-index: 50; }
@@ -36,6 +38,23 @@
   .role-indicator { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); padding: 4px 8px; border-radius: 12px; font-size: 11px; font-weight: 600; }
   .role-indicator.penguji { background: #2e7d32; color: #fff; }
   .role-indicator.petugas { background: #1b4b91; color: #fff; }
+  /* Config modal */
+  #configModal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.7); z-index: 2000; }
+  #configModal .modal { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); background: #fff; border-radius: 16px; padding: 32px; width: 90%; max-width: 400px; max-height: 90vh; overflow-y: auto; }
+  #configModal .close { float: right; font-size: 24px; color: #777; cursor: pointer; }
+  .config-group { margin-bottom: 20px; }
+  .config-group h4 { color: #1b4b91; margin-bottom: 8px; padding-bottom: 4px; border-bottom: 1px solid #eee; }
+  .select-wrapper { position: relative; }
+  .select-wrapper select { width: 100%; padding: 8px 12px; border: 1px solid #ddd; border-radius: 6px; font-size: 14px; }
+  .select-wrapper label { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: #999; pointer-events: none; transition: 0.2s; }
+  .select-wrapper select:focus + label { top: 0; font-size: 12px; color: #1b4b91; }
+  .select-wrapper select:valid + label { top: 0; font-size: 12px; color: #1b4b91; }
+  .btn-save { width: 100%; padding: 10px; background: #1b4b91; color: #fff; border: none; border-radius: 8px; font-size: 15px; margin-top: 8px; }
+  .btn-cancel { width: 100%; padding: 10px; background: #f5f7fb; color: #222; border: 1px solid #ddd; border-radius: 8px; font-size: 15px; margin-top: 8px; }
+  .setting-row { display: flex; gap: 12px; align-items: center; margin: 8px 0; }
+  .setting-row label { flex: 1; font-size: 14px; }
+  .setting-row .value { flex: 1; text-align: right; font-family: monospace; }
+  .status-bar { padding: 8px 12px; background: #e8f4fd; border-radius: 8px; margin-bottom: 12px; font-size: 12px; color: #1b4b91; }
 </style>
 </head>
 <body>
@@ -45,13 +64,64 @@
 <div id="mobileMenu">
   <div class="close" onclick="closeMobileMenu()">×</div>
   <div class="mobile-nav">
+    <a href="#" onclick="openConfigModal()" style="color:#fff; font-weight:600;">Setel Konfigurasi</a>
     <a onclick="setRole('penguji')">Role: Penguji</a>
     <a onclick="setRole('petugas')">Role: Petugas Loket</a>
+    <div class="divider"></div>
+    <a onclick="openConfigModal()">⚙️ Konfigurasi Lanjut</a>
   </div>
 </div>
 
-<!-- Top bar with device select and role dropdown (desktop) -->
-<div style="display:flex; align-items:center; gap:8px; margin-bottom:12px;">
+<!-- Config Modal -->
+<div id="configModal">
+  <div class="modal">
+    <span class="close" onclick="closeConfigModal()">&times;</span>
+    <h2>Konfigurasi</h2>
+    
+    <div class="config-group">
+      <h4>Role</h4>
+      <div class="select-wrapper">
+        <select id="configRole">
+          <option value="penguji">Penguji</option>
+          <option value="petugas">Petugas Loket</option>
+        </select>
+        <label>Role</label>
+      </div>
+    </div>
+    
+    <div class="config-group">
+      <h4>Perangkat Default</h4>
+      <div class="select-wrapper">
+        <select id="configDevice">
+          <!-- Options loaded dynamically -->
+        </select>
+        <label>Perangkat</label>
+      </div>
+    </div>
+    
+    <div class="config-group">
+      <h4>Tampilkan</h4>
+      <div class="setting-row">
+        <label>Auto-refresh (detik)</label>
+        <select id="configRefresh">
+          <option value="5">5</option>
+          <option value="10">10</option>
+          <option value="15">15</option>
+          <option value="30">30</option>
+          <option value="60">60</option>
+        </select>
+      </div>
+    </div>
+    
+    <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 24px;">
+      <button class="btn-cancel" onclick="closeConfigModal">Batal</button>
+      <button class="btn-save" onclick="saveConfig">Simpan</button>
+    </div>
+  </div>
+</div>
+
+<!-- Top bar with device select (desktop) -->
+<div class="topbar">
   <label>Perangkat: <select id="deviceSelect"><option value="">Semua</option></select></label>
   <div class="role-dropdown" id="roleDropdown">
     <button class="role-dropdown-btn" onclick="toggleRoleDropdown(event)">Penguji</button>
@@ -90,8 +160,9 @@ async function api(path, opts={}){
 
 function esc(s){ return (s||'').toString().replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
-// ===== ROLE MANAGEMENT =====
-let currentRole = 'penguji'; // default
+// ===== ROLE & CONFIG MANAGEMENT =====
+let currentRole = 'penguji'; // default, loaded from localStorage
+let defaultDeviceId = ''; // loaded from localStorage / server
 
 function setRole(role){
   currentRole = role;
@@ -118,21 +189,56 @@ function updateRoleIndicator(){
     ind.className = 'role-indicator petugas';
     ind.textContent = 'Petugas Loket';
   }
-  // Update dropdown button text
   var btn = document.querySelector('.role-dropdown-btn');
   if(btn) btn.textContent = currentRole === 'penguji' ? 'Penguji' : 'Petugas Loket';
 }
 
-// Close mobile menu and set role
-function setRoleMobile(role){
-  setRole(role);
-  closeMobileMenu();
+// ===== CONFIG MODAL =====
+function openConfigModal(){
+  loadConfig();
+  document.getElementById('configModal').style.display = 'block';
+  // Pre-select current role
+  document.getElementById('configRole').value = currentRole;
 }
-function closeMobileMenu(){
-  document.getElementById('mobileMenu').style.display = 'none';
+function closeConfigModal(){
+  document.getElementById('configModal').style.display = 'none';
+}
+async function loadConfig(){
+  // Load role from localStorage
+  var savedRole = localStorage.getItem('panggilaRole');
+  if(savedRole) setRole(savedRole);
+  
+  // Load devices
+  try {
+    var d = await api('/api/devices');
+    var sel = document.getElementById('configDevice');
+    sel.innerHTML = '<option value="">Semua</option>';
+    (d.devices||[]).forEach(dev=>{
+      var opt = document.createElement('option');
+      opt.value = dev.id;
+      opt.textContent = dev.name + (dev.online?' (online)':' (offline)');
+      // Pre-select default device
+      if(dev.id === localStorage.getItem('panggilaDefaultDevice')) opt.selected = true;
+      sel.appendChild(opt);
+    });
+    // Set default device from localStorage
+    var savedDevice = localStorage.getItem('panggilaDefaultDevice');
+    if(savedDevice) defaultDeviceId = savedDevice;
+  } catch(e){}
+}
+function saveConfig(){
+  var role = document.getElementById('configRole').value;
+  var device = document.getElementById('configDevice').value;
+  
+  setRole(role);
+  localStorage.setItem('panggilaDefaultDevice', device);
+  defaultDeviceId = device;
+  
+  alert('Konfigurasi disimpan');
+  closeConfigModal();
 }
 
-// Initialize role from localStorage
+// Initialize role from localStorage on load
 (function(){
   var saved = localStorage.getItem('panggilaRole');
   if(saved) setRole(saved);
@@ -172,9 +278,6 @@ function buildListHtml(d){
     if(Ap > Bp) return 1;
     return 0;
   });
-  
-  // Move vehicles that were just played to the bottom
-  // We'll mark them and re-sort after the initial render
   
   var html = '';
   
@@ -246,7 +349,6 @@ function buildListHtml(d){
     html += '<h3>Lulus</h3>';
     if(lulusItems.length > 0){
       // panggil button and sudah button side by side with list items
-      // First, render the action buttons row
       html += '<div style="display:flex; gap:6px; margin-bottom:8px; flex-wrap:wrap;">';
       html += '<button onclick="playAllSelected()" class="secondary" style="flex:1;">Panggil Semua</button>';
       html += '<button onclick="doneAllSelected()" class="success" style="flex:1;">Sudah Semua</button>';
@@ -260,7 +362,7 @@ function buildListHtml(d){
         html += '<div style="margin-left:8px;">';
         // Panggil button - will send play command
         html += '<button onclick="play(' + esc(v.id) + ')" class="secondary" style="flex:1;">Panggil</button>';
-        // Selesai button - mark as done
+        // Selesa button - mark as done
         html += '<button onclick="done(' + esc(v.id) + ')" class="success" style="flex:1;">Selesai</button>';
         html += '</div></div>';
       });
@@ -275,7 +377,7 @@ function buildListHtml(d){
 // ===== PLAY & DONE =====
 async function play(id){
   try {
-    const target = document.getElementById('deviceSelect').value || null;
+    const target = document.getElementById('deviceSelect').value || null || defaultDeviceId;
     const res = await api('/api/vehicles/'+encodeURIComponent(id)+'/play', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({targetDevice: target})});
     if (res.duplicate) {
       alert('Permintaan sudah dikirim sebelumnya, menunggu perangkat memutar...');
@@ -296,11 +398,9 @@ async function done(id){
 
 // Helper: play all visible lulus items for petugas role
 function playAllSelected(){
-  // This would need to collect all visible IDs - simplified for now
   alert('Fitur play all akan segera hadir');
 }
 function doneAllSelected(){
-  // Similarly simplified
   alert('Fitur done all akan segera hadir');
 }
 
@@ -335,6 +435,11 @@ async function loadDevices(){
     sel.value = cur;
   } catch(e){}
 }
+
+// Set default device from query param or cookie if available
+(function(){
+  // Could also load from backend /api/config if needed
+})();
 
 setInterval(refresh, 10000);
 refresh();
