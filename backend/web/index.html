@@ -106,10 +106,10 @@
   <div class="drawer-section">Role</div>
   <button class="drawer-item" data-role="penguji" onclick="setRole('penguji')">Penguji</button>
   <button class="drawer-item" data-role="petugas" onclick="setRole('petugas')">Petugas Loket</button>
-  <div class="drawer-section">Perintah</div>
-  <button class="drawer-item" onclick="testPlay(false)">Test Loket</button>
-  <button class="drawer-item" onclick="testPlay(true)">Test Ruang Penguji</button>
-  <button class="drawer-item" onclick="mulaiUji()">Mulai Uji</button>
+  <div class="drawer-section penguji-only">Perintah</div>
+  <button class="drawer-item penguji-only" onclick="testPlay(false)">Test Loket</button>
+  <button class="drawer-item penguji-only" onclick="testPlay(true)">Test Ruang Penguji</button>
+  <button class="drawer-item penguji-only" onclick="mulaiUji()">Mulai Uji</button>
   <div class="drawer-section">Kontrol</div>
   <button class="drawer-item" onclick="goQueue()">Lihat Antrean</button>
   <button class="drawer-item" onclick="clearQueue()">Bersihkan Antrean</button>
@@ -136,9 +136,9 @@
     <button class="secondary" onclick="openConfigModal()">Konfigurasi</button>
     <button class="secondary" onclick="goQueue()">Lihat Antrean</button>
     <button class="secondary" onclick="clearQueue()">Bersihkan Antrean</button>
-    <button class="secondary" onclick="testPlay(false)">Test Loket</button>
-    <button class="secondary" onclick="testPlay(true)">Test Ruang Penguji</button>
-    <button class="secondary" onclick="mulaiUji()">Mulai Uji</button>
+    <button class="secondary penguji-only" onclick="testPlay(false)">Test Loket</button>
+    <button class="secondary penguji-only" onclick="testPlay(true)">Test Ruang Penguji</button>
+    <button class="secondary penguji-only" onclick="mulaiUji()">Mulai Uji</button>
   </div>
 
   <div class="toolbar">
@@ -239,6 +239,9 @@ function updateRoleUI(){
   document.getElementById('headerRole').textContent = ROLE_LABEL[currentRole];
   document.getElementById('roleBtn').textContent = 'Role: ' + ROLE_LABEL[currentRole] + ' ▾';
   document.querySelectorAll('[data-role]').forEach(el => el.classList.toggle('active', el.dataset.role === currentRole));
+  // Test / Mulai Uji hanya untuk Penguji.
+  const isPenguji = currentRole === 'penguji';
+  document.querySelectorAll('.penguji-only').forEach(el => { el.style.display = isPenguji ? '' : 'none'; });
 }
 
 function toggleRoleMenu(e){
