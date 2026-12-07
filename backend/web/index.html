@@ -194,8 +194,11 @@ async function api(path, opts = {}){
 // ===== Data helpers =====
 function plateFrom(v){ return (v.raw && (v.raw['NOMOR KENDARAAN'] || v.raw['plate'])) || v.id; }
 function resultFrom(v){ return String((v.raw && (v.raw['HASIL UJI'] || v.raw['result'])) || ''); }
-function isLulus(v){ return resultFrom(v).toUpperCase() === 'LULUS'; }
-function isPanggil(v){ return resultFrom(v).toUpperCase() === 'PANGGIL'; }
+function resultUpper(v){ return resultFrom(v).toUpperCase(); }
+function isLulus(v){ return resultUpper(v) === 'LULUS'; }
+function isPanggil(v){ return resultUpper(v) === 'PANGGIL'; }
+// "TIDAK LULUS" is the legacy wording for the perbaikan bucket.
+function isPerbaikan(v){ const r = resultUpper(v); return r === 'PERBAIKAN' || r === 'TIDAK LULUS'; }
 function hasPendingPlay(v){ return !!(v.playRequestedAt && !v.playedAt); }
 function isCalled(v){ return !!(v.playRequestedAt || v.playedAt || calledLocal.has(String(v.id))); }
 function changeTime(v){ return String(v.updatedAt || v.lastSync || ''); }
@@ -210,7 +213,10 @@ function compareItems(a, b){
 
 function visibleItems(){
   const open = ((lastData && lastData.items) || []).filter(v => v.status !== 'done');
-  const list = currentRole === 'petugas' ? open.filter(isLulus) : open.filter(v => !isLulus(v));
+  // Penguji hanya menangani yang perlu dipanggil atau diperbaiki.
+  const list = currentRole === 'petugas'
+    ? open.filter(isLulus)
+    : open.filter(v => isPanggil(v) || isPerbaikan(v));
   return list.sort(compareItems);
 }
 
@@ -346,12 +352,12 @@ function cardHtml(v){
 function render(){
   const items = visibleItems();
   document.getElementById('listHead').innerHTML =
-    '<span>' + (currentRole === 'petugas' ? 'Daftar Lulus' : 'Daftar Panggil') + '</span><span>' + items.length + ' data</span>';
+    '<span>' + (currentRole === 'petugas' ? 'Daftar Lulus' : 'Daftar Panggil & Perbaikan') + '</span><span>' + items.length + ' data</span>';
   const list = document.getElementById('list');
   if(!lastData){ list.innerHTML = ''; return; }
   list.innerHTML = items.length
     ? items.map(cardHtml).join('')
-    : '<div class="empty">' + (currentRole === 'petugas' ? 'Tidak ada data Lulus' : 'Tidak ada data Panggil') + '</div>';
+    : '<div class="empty">' + (currentRole === 'petugas' ? 'Tidak ada data Lulus' : 'Tidak ada data Panggil/Perbaikan') + '</div>';
 }
 
 // Satu event listener untuk semua tombol di daftar
