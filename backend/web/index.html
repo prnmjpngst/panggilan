@@ -106,6 +106,10 @@
   <div class="drawer-section">Role</div>
   <button class="drawer-item" data-role="penguji" onclick="setRole('penguji')">Penguji</button>
   <button class="drawer-item" data-role="petugas" onclick="setRole('petugas')">Petugas Loket</button>
+  <div class="drawer-section">Perintah</div>
+  <button class="drawer-item" onclick="testPlay(false)">Test Loket</button>
+  <button class="drawer-item" onclick="testPlay(true)">Test Ruang Penguji</button>
+  <button class="drawer-item" onclick="mulaiUji()">Mulai Uji</button>
   <div class="drawer-section">Kontrol</div>
   <button class="drawer-item" onclick="goQueue()">Lihat Antrean</button>
   <button class="drawer-item" onclick="clearQueue()">Bersihkan Antrean</button>
@@ -132,13 +136,13 @@
     <button class="secondary" onclick="openConfigModal()">Konfigurasi</button>
     <button class="secondary" onclick="goQueue()">Lihat Antrean</button>
     <button class="secondary" onclick="clearQueue()">Bersihkan Antrean</button>
+    <button class="secondary" onclick="testPlay(false)">Test Loket</button>
+    <button class="secondary" onclick="testPlay(true)">Test Ruang Penguji</button>
+    <button class="secondary" onclick="mulaiUji()">Mulai Uji</button>
   </div>
 
   <div class="toolbar">
     <button onclick="refresh()">Refresh</button>
-    <button class="secondary" onclick="testPlay(false)">Test Loket</button>
-    <button class="secondary" onclick="testPlay(true)">Test Ruang Penguji</button>
-    <button class="secondary" onclick="mulaiUji()">Mulai Uji</button>
   </div>
 
   <div id="listHead" class="list-head"></div>
@@ -398,6 +402,7 @@ async function done(id){
 }
 
 async function testPlay(gagal){
+  closeMenu();
   try {
     const target = document.getElementById('deviceSelect').value || null;
     await api('/api/commands', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({type:'test', plate:'N1234YK', gagal, targetDevice: target})});
@@ -406,6 +411,7 @@ async function testPlay(gagal){
 }
 
 async function mulaiUji(){
+  closeMenu();
   try {
     const target = document.getElementById('deviceSelect').value || null;
     await api('/api/commands', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({type:'mulai-uji', targetDevice: target})});
