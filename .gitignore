@@ -6,3 +6,4 @@ backend/.env
 .gradle/
 build/
 local.properties*.csv
+IDENTIFIKASI KENDARAAN BERMOTOR.csv
