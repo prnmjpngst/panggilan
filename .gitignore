@@ -5,4 +5,4 @@ backend/.env
 *.keystore
 .gradle/
 build/
-local.properties
+local.properties*.csv

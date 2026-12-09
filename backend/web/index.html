@@ -110,6 +110,7 @@
   <button class="drawer-item penguji-only" onclick="testPlay(false)">Test Loket</button>
   <button class="drawer-item penguji-only" onclick="testPlay(true)">Test Ruang Penguji</button>
   <button class="drawer-item" onclick="mulaiUji()">Mulai Uji</button>
+  <button class="drawer-item penguji-only" onclick="goEvaluasi()">Form Evaluasi</button>
   <div class="drawer-section">Kontrol</div>
   <button class="drawer-item" onclick="goQueue()">Lihat Antrean</button>
   <button class="drawer-item" onclick="clearQueue()">Bersihkan Antrean</button>
@@ -139,6 +140,7 @@
     <button class="secondary penguji-only" onclick="testPlay(false)">Test Loket</button>
     <button class="secondary penguji-only" onclick="testPlay(true)">Test Ruang Penguji</button>
     <button class="secondary" onclick="mulaiUji()">Mulai Uji</button>
+    <button class="secondary penguji-only" onclick="goEvaluasi()">Form Evaluasi</button>
   </div>
 
   <div class="toolbar">
@@ -286,6 +288,7 @@ function startTimer(){
 
 // ===== Queue (halaman terpisah) =====
 function goQueue(){ window.location.href = 'queue.html'; }
+function goEvaluasi(){ window.location.href = 'evaluasi.html'; }
 
 async function clearQueue(){
   if(!confirm('Bersihkan semua antrean panggil?')) return;

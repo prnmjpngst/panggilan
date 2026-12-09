@@ -12,6 +12,26 @@ const BASE_URL = process.env.BASE_URL || '';
 const API_KEY = process.env.API_KEY || '';
 const DATA_FILE = process.env.DATA_FILE || path.resolve(process.cwd(), 'data', 'pemanggilan.json');
 
+// Evaluation form write-back target: the Apps Script Web App (see apps-script/poll.gs).
+// When unset, evaluations are still stored in DATA_FILE and marked unsynced.
+const SHEET_WEBAPP_URL = process.env.SHEET_WEBAPP_URL || '';
+const SHEET_WEBAPP_KEY = process.env.SHEET_WEBAPP_KEY || API_KEY;
+const SHEET_WEBAPP_TIMEOUT_MS = Number(process.env.SHEET_WEBAPP_TIMEOUT_MS || 15000);
+
+// Sheet columns the evaluator may fill. Must match EDITABLE_COLUMNS in poll.gs.
+const EVALUATION_FIELDS = [
+  'PRA UJI', 'PIT LIFT',
+  'EFISIENSI', 'PENYIMPANGAN S1', 'PENYIMPANGAN S2', 'PENYIMPANGAN S3',
+  'EFISISENSI REM PARKIR', 'SIDE SLIP',
+  'S1 KANAN', 'S1 KIRI', 'S2 KANAN', 'S2 KIRI', 'S3 KANAN', 'S3 KIRI',
+  'HANDBRAKE KA', 'HANDBRAKE KI',
+  'LAMPU KANAN', 'LAMPU KIRI', 'KEGELAPAN KACA',
+  'OPASITAS', 'CO', 'HC (ppm)', 'BAHAN BAKAR',
+  'SPEED', 'SOUND LEVEL',
+  'CATATAN TEKNIS', 'CATATAN LAIN', 'PENYERAHAN',
+  'TANDA 1', 'TANDA 2', 'HASIL UJI',
+];
+
 fs.mkdirSync(path.dirname(DATA_FILE), { recursive: true });
 if (!fs.existsSync(DATA_FILE)) {
   fs.writeFileSync(DATA_FILE, JSON.stringify({ headers: [], rows: {}, order: [], lastSync: null, commands: [], devices: {}, paused: false }, null, 2));
@@ -143,6 +163,9 @@ function ingestHandler(req, res) {
       playRequestId: existing ? existing.playRequestId : null,
       playResult: existing ? existing.playResult : null,
       playError: existing ? existing.playError : null,
+      // Locally stored evaluation survives the periodic poll; the synced copy
+      // lives in the sheet and reappears in raw after the next poll.
+      evaluation: existing ? existing.evaluation : null,
       createdAt: existing ? existing.createdAt : now,
       updatedAt: now,
     };
@@ -211,6 +234,82 @@ function doneHandler(req, res) {
   res.json({ ok: true, vehicle: v });
 }
 app.post(['/pemanggilan/api/vehicles/:id/done', '/api/vehicles/:id/done'], auth, doneHandler);
+
+// ===== Evaluation form =====
+
+async function postToSheet(body) {
+  if (!SHEET_WEBAPP_URL) return { synced: false, error: 'SHEET_WEBAPP_URL belum diatur di .env' };
+  try {
+    const res = await fetch(SHEET_WEBAPP_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(SHEET_WEBAPP_TIMEOUT_MS),
+    });
+    const text = await res.text();
+    let json;
+    try { json = JSON.parse(text); }
+    catch { return { synced: false, error: `respons bukan JSON (HTTP ${res.status})` }; }
+    if (!res.ok || !json.ok) return { synced: false, error: json.error || `HTTP ${res.status}` };
+    return { synced: true, result: json };
+  } catch (err) {
+    const msg = err && err.name === 'TimeoutError' ? 'timeout ke Apps Script' : String((err && err.message) || err);
+    return { synced: false, error: msg };
+  }
+}
+
+async function evaluationHandler(req, res) {
+  const d = loadData();
+  const v = d.rows[req.params.id];
+  if (!v) return res.status(404).json({ error: 'not found' });
+  const body = req.body || {};
+  const input = body.values && typeof body.values === 'object' ? body.values : null;
+  if (!input) return res.status(400).json({ error: 'values required' });
+
+  const values = {};
+  for (const field of EVALUATION_FIELDS) {
+    if (!Object.prototype.hasOwnProperty.call(input, field)) continue;
+    const val = input[field];
+    values[field] = val == null ? '' : String(val).trim();
+  }
+  if (!Object.keys(values).length) return res.status(400).json({ error: 'no editable fields' });
+
+  const key = String((v.raw && (v.raw['NOMOR UJI'] || v.raw['NOMOR KENDARAAN'])) || v.id).trim();
+  const submittedAt = new Date().toISOString();
+  const { synced, error, result } = await postToSheet({
+    action: 'saveEvaluation',
+    apiKey: SHEET_WEBAPP_KEY,
+    key,
+    values: { ...values, WAKTU: '@now' },
+  });
+
+  v.evaluation = {
+    values,
+    submittedAt,
+    syncedAt: synced ? new Date().toISOString() : null,
+    syncError: synced ? null : (error || 'gagal sinkron'),
+    sheetRow: result && result.row ? result.row : null,
+  };
+  // Reflect immediately; the next poll overwrites raw with the sheet's truth.
+  if (synced) Object.assign(v.raw, values);
+  v.updatedAt = submittedAt;
+  saveData(d);
+  res.json({
+    ok: true,
+    synced,
+    syncError: v.evaluation.syncError,
+    warning: synced ? null : 'Tersimpan di server, belum tersinkron ke sheet',
+    vehicle: v,
+  });
+}
+app.post(['/pemanggilan/api/vehicles/:id/evaluation', '/api/vehicles/:id/evaluation'], auth, evaluationHandler);
+
+app.get(['/pemanggilan/api/sheet/ping', '/api/sheet/ping'], auth, async (req, res) => {
+  const r = await postToSheet({ action: 'ping', apiKey: SHEET_WEBAPP_KEY });
+  res.json(r.synced
+    ? { ok: true, configured: true, sheet: r.result.sheet, rows: r.result.rows }
+    : { ok: false, configured: !!SHEET_WEBAPP_URL, error: r.error });
+});
 
 // reset status (optional) back to pending
 function resetHandler(req, res) {
