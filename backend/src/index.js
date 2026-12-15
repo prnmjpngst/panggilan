@@ -481,4 +481,4 @@ app.post(['/pemanggilan/api/clear', '/api/clear'], auth, (req, res) => {
   res.json({ ok: true });
 });
 
-app.listen(PORT, () => console.log(`pemanggilan backend listening on :${PORT}`));
+app.listen(PORT, '127.0.0.1', () => console.log(`pemanggilan backend listening on 127.0.0.1:${PORT}`));
