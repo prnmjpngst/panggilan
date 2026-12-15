@@ -309,7 +309,9 @@ let scrollOffset = 0;
 let scrollDir = 1;
 let scrollMax = 0;
 let lastScrollTs = 0;
+let scrollDwellUntil = 0;
 let overlayActive = false;
+const SCROLL_TOP_DWELL_MS = 5000; // pause at the bottom before scrolling back up
 
 function rowHtml(v, index) {
   const res = resultFrom(v);
@@ -361,14 +363,19 @@ function animateScroll(ts) {
   const dt = Math.min(0.1, (ts - lastScrollTs) / 1000);
   lastScrollTs = ts;
   if (!overlayActive && scrollMax > 0) {
-    const speed = 55; // px/s, slow and readable for a TV
-    scrollOffset += scrollDir * speed * dt;
-    if (scrollOffset >= scrollMax) {
-      scrollOffset = scrollMax;
-      scrollDir = -1;
-    } else if (scrollOffset <= 0) {
-      scrollOffset = 0;
-      scrollDir = 1;
+    if (ts >= scrollDwellUntil) {
+      const speed = 28; // px/s, half of the previous 55 px/s
+      scrollOffset += scrollDir * speed * dt;
+      if (scrollOffset >= scrollMax) {
+        scrollOffset = scrollMax;
+        if (scrollDir > 0) {
+          scrollDir = -1;
+          scrollDwellUntil = ts + SCROLL_TOP_DWELL_MS;
+        }
+      } else if (scrollOffset <= 0) {
+        scrollOffset = 0;
+        scrollDir = 1;
+      }
     }
     const body = document.getElementById('tableBody');
     if (body) body.style.transform = 'translateY(' + (-scrollOffset) + 'px)';
