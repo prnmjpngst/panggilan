@@ -3,14 +3,45 @@ import cors from 'cors';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { startSheetPuller } from './sheet-pull.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 
+// Load backend/.env when present (Node 20.12+). Existing process env still wins.
+try {
+  if (typeof process.loadEnvFile === 'function') {
+    process.loadEnvFile(path.resolve(ROOT, '.env'));
+  }
+} catch (err) {
+  if (err && err.code !== 'ENOENT') console.warn('[env] gagal memuat .env:', err.message);
+}
+
+function envNumber(name, fallback, min = 0) {
+  const raw = process.env[name];
+  if (raw === undefined || raw === '') return fallback;
+  const n = Number(raw);
+  return Number.isFinite(n) ? Math.max(min, n) : fallback;
+}
+
 const PORT = process.env.PORT || 8050;
+const HOST = process.env.HOST || '127.0.0.1';
 const BASE_URL = process.env.BASE_URL || '';
 const API_KEY = process.env.API_KEY || '';
 const DATA_FILE = process.env.DATA_FILE || path.resolve(process.cwd(), 'data', 'pemanggilan.json');
+
+// Sheet pull configuration. SHEET_SOURCE=none disables background pull.
+const SHEET_SOURCE = String(process.env.SHEET_SOURCE || 'none').trim().toLowerCase();
+const SHEET_PULL_INTERVAL_MS = envNumber('SHEET_PULL_INTERVAL_MS', 15000, 1000);
+const VISIBLE_DELAY_MS = envNumber('VISIBLE_DELAY_MS', 10000, 0);
+const SHEET_KEY_COLUMN = process.env.SHEET_KEY_COLUMN || 'NOMOR UJI';
+const SHEET_PULL_URL = process.env.SHEET_PULL_URL || '';
+const SHEET_PULL_TOKEN = process.env.SHEET_PULL_TOKEN || '';
+const SHEET_ID = process.env.SHEET_ID || '';
+const SHEET_NAME = process.env.SHEET_NAME || 'IDENTIFIKASI';
+const GOOGLE_APPLICATION_CREDENTIALS = process.env.GOOGLE_APPLICATION_CREDENTIALS || '';
+const GOOGLE_TOKEN_URL = process.env.GOOGLE_TOKEN_URL || 'https://oauth2.googleapis.com/token';
+const GOOGLE_SHEETS_API_BASE = (process.env.GOOGLE_SHEETS_API_BASE || 'https://sheets.googleapis.com/v4').replace(/\/+$/, '');
 
 // Evaluation form write-back target: the Apps Script Web App (see apps-script/poll.gs).
 // When unset, evaluations are still stored in DATA_FILE and marked unsynced.
@@ -32,19 +63,46 @@ const EVALUATION_FIELDS = [
   'TANDA 1', 'TANDA 2', 'HASIL UJI',
 ];
 
-fs.mkdirSync(path.dirname(DATA_FILE), { recursive: true });
-if (!fs.existsSync(DATA_FILE)) {
-  fs.writeFileSync(DATA_FILE, JSON.stringify({ headers: [], rows: {}, order: [], lastSync: null, commands: [], devices: {}, paused: false }, null, 2));
+function emptyData() {
+  return {
+    headers: [],
+    rows: {},
+    order: [],
+    lastSync: null,
+    commands: [],
+    devices: {},
+    paused: false,
+    sync: { configured: false, source: null, lastAttemptAt: null, lastSuccessAt: null, lastError: null },
+  };
 }
+
+function normalizeData(d) {
+  if (!d || typeof d !== 'object') return emptyData();
+  if (!Array.isArray(d.headers)) d.headers = [];
+  if (!d.rows || typeof d.rows !== 'object') d.rows = {};
+  if (!Array.isArray(d.order)) d.order = Object.keys(d.rows);
+  if (!Array.isArray(d.commands)) d.commands = [];
+  if (!d.devices || typeof d.devices !== 'object') d.devices = {};
+  if (typeof d.paused !== 'boolean') d.paused = false;
+  if (!('lastSync' in d)) d.lastSync = null;
+  if (!d.sync || typeof d.sync !== 'object') d.sync = {};
+  if (typeof d.sync.configured !== 'boolean') d.sync.configured = SHEET_SOURCE !== 'none';
+  if (!('source' in d.sync)) d.sync.source = SHEET_SOURCE !== 'none' ? SHEET_SOURCE : null;
+  if (!('lastAttemptAt' in d.sync)) d.sync.lastAttemptAt = null;
+  if (!('lastSuccessAt' in d.sync)) d.sync.lastSuccessAt = d.lastSync || null;
+  if (!('lastError' in d.sync)) d.sync.lastError = null;
+  return d;
+}
+
+fs.mkdirSync(path.dirname(DATA_FILE), { recursive: true });
+if (!fs.existsSync(DATA_FILE)) fs.writeFileSync(DATA_FILE, JSON.stringify(emptyData(), null, 2));
 
 function loadData() {
   try {
-    const d = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
-    if (!Array.isArray(d.commands)) d.commands = [];
-    if (!d.devices || typeof d.devices !== 'object') d.devices = {};
-    if (typeof d.paused !== 'boolean') d.paused = false;
-    return d;
-  } catch { return { headers: [], rows: {}, order: [], lastSync: null, commands: [], devices: {}, paused: false }; }
+    return normalizeData(JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')));
+  } catch {
+    return normalizeData(emptyData());
+  }
 }
 function saveData(d) { fs.writeFileSync(DATA_FILE, JSON.stringify(d, null, 2)); }
 
@@ -105,6 +163,12 @@ app.get('/', (req, res) => {
   if (fs.existsSync(idx)) return res.sendFile(idx);
   res.json({ ok: true, service: 'pemanggilan', endpoints: ['/health','/api/meta','/api/vehicles'] });
 });
+app.get(['/display', '/display.html', '/pemanggilan/display', '/pemanggilan/display.html'], (req, res) => {
+  const file = path.join(WEB_DIR, 'display.html');
+  res.setHeader('Cache-Control', 'no-store');
+  if (fs.existsSync(file)) return res.sendFile(file);
+  res.status(404).json({ error: 'display not found' });
+});
 app.get('/health', (req, res) => res.json({ ok: true, service: 'pemanggilan' }));
 // also under /pemanggilan? handled by path prefix? cloudflared strips? Actually service receives full path /pemanggilan/...
 // We'll support both by mounting routers? Simpler: make all routes work with optional prefix.
@@ -114,42 +178,60 @@ function normalizePrefix(req, res, next) { next(); }
 // Helper to get data
 app.get(['/pemanggilan/health', '/health'], (req, res) => res.json({ ok: true, service: 'pemanggilan' }));
 
-// Meta
-function metaHandler(req, res) {
-  const d = loadData();
-  res.json({ headers: d.headers, count: d.order.length, lastSync: d.lastSync, paused: !!d.paused });
+// Sheet result helpers / delayed visibility
+function sheetResultOf(raw) {
+  return String((raw && raw['HASIL UJI']) ?? '').trim().toUpperCase();
 }
-app.get(['/pemanggilan/api/meta', '/api/meta'], auth, metaHandler);
 
-// Ingest
-function ingestHandler(req, res) {
-  const body = req.body || {};
+function isVisibleVehicle(v, nowMs = Date.now()) {
+  if (!v || v.status === 'done') return false;
+  if (!v.visibleAfter) return true;
+  const t = Date.parse(v.visibleAfter);
+  return !Number.isFinite(t) || t <= nowMs;
+}
+
+function visibleItems(d, nowMs = Date.now()) {
+  const ids = (d.order || []).slice().reverse();
+  return ids.map(id => d.rows[id]).filter(Boolean).filter(v => isVisibleVehicle(v, nowMs));
+}
+
+function resolveRowId(raw, keyColumn) {
+  let id = null;
+  if (keyColumn && raw[keyColumn] != null && String(raw[keyColumn]).trim() !== '') id = String(raw[keyColumn]).trim();
+  if (!id) {
+    for (const c of ['NOMOR UJI', 'ID', 'id', 'Id']) {
+      if (raw[c] != null && String(raw[c]).trim() !== '') { id = String(raw[c]).trim(); break; }
+    }
+  }
+  if (!id) {
+    const plate = raw['NOMOR KENDARAAN'] || raw['plate'] || raw['Plate'] || '';
+    if (String(plate).trim() !== '') id = String(plate).trim();
+    else id = 'row-' + Math.random().toString(36).slice(2, 10);
+  }
+  if (!id || id === '|') id = 'row-' + Math.random().toString(36).slice(2, 10);
+  return id;
+}
+
+function applyIngest(d, body, { source = 'api', holdMs = VISIBLE_DELAY_MS } = {}) {
   const headers = Array.isArray(body.headers) ? body.headers : [];
   const rows = Array.isArray(body.rows) ? body.rows : [];
-  const keyColumn = body.keyColumn || null;
-  const d = loadData();
+  const keyColumn = body.keyColumn || SHEET_KEY_COLUMN;
   if (headers.length) d.headers = headers;
-  let created = 0, updated = 0;
-  const now = new Date().toISOString();
+
+  let created = 0, updated = 0, held = 0;
+  const nowMs = Date.now();
+  const now = new Date(nowMs).toISOString();
   const incomingIds = new Set();
+
   for (const raw of rows) {
     if (!raw || typeof raw !== 'object') continue;
-    let id = null;
-    if (keyColumn && raw[keyColumn] != null && String(raw[keyColumn]).trim() !== '') id = String(raw[keyColumn]).trim();
-    if (!id) {
-      // try common id columns
-      for (const c of ['NOMOR UJI', 'ID', 'id', 'Id']) {
-        if (raw[c] != null && String(raw[c]).trim() !== '') { id = String(raw[c]).trim(); break; }
-      }
-    }
-    if (!id) {
-      const plate = raw['NOMOR KENDARAAN'] || raw['plate'] || raw['Plate'] || '';
-      if (String(plate).trim() !== '') id = String(plate).trim();
-      else id = 'row-' + Math.random().toString(36).slice(2, 10);
-    }
-    if (!id || id === '|') id = 'row-' + Math.random().toString(36).slice(2, 10);
+    const id = resolveRowId(raw, keyColumn);
     incomingIds.add(id);
     const existing = d.rows[id];
+    const prevResult = existing ? sheetResultOf(existing.raw) : null;
+    const nextResult = sheetResultOf(raw);
+    const resultChanged = !existing || prevResult !== nextResult;
+
     const record = {
       id,
       raw,
@@ -169,10 +251,24 @@ function ingestHandler(req, res) {
       createdAt: existing ? existing.createdAt : now,
       updatedAt: now,
     };
+    if (existing && existing.visibleAfter) record.visibleAfter = existing.visibleAfter;
+    if (existing && existing.resultChangedAt) record.resultChangedAt = existing.resultChangedAt;
+
+    if (resultChanged) {
+      record.resultChangedAt = now;
+      if (holdMs > 0) {
+        record.visibleAfter = new Date(nowMs + holdMs).toISOString();
+        held++;
+      } else {
+        delete record.visibleAfter;
+      }
+    }
+
     if (existing) updated++; else created++;
     d.rows[id] = record;
     if (!d.order.includes(id)) d.order.push(id);
   }
+
   // Remove rows no longer present in the sheet
   for (const id of Object.keys(d.rows)) {
     if (!incomingIds.has(id)) {
@@ -181,9 +277,45 @@ function ingestHandler(req, res) {
       if (idx !== -1) d.order.splice(idx, 1);
     }
   }
+
   d.lastSync = now;
+  return { received: rows.length, created, updated, held, total: d.order.length, source };
+}
+
+// Meta
+function metaHandler(req, res) {
+  const d = loadData();
+  const sync = d.sync || {};
+  res.json({
+    headers: d.headers,
+    count: visibleItems(d).length,
+    lastSync: d.lastSync,
+    paused: !!d.paused,
+    sync: {
+      configured: SHEET_SOURCE !== 'none',
+      source: SHEET_SOURCE !== 'none' ? SHEET_SOURCE : null,
+      lastAttemptAt: sync.lastAttemptAt || null,
+      lastSuccessAt: sync.lastSuccessAt || d.lastSync || null,
+      lastError: sync.lastError || null,
+      intervalMs: SHEET_PULL_INTERVAL_MS,
+    },
+  });
+}
+app.get(['/pemanggilan/api/meta', '/api/meta'], auth, metaHandler);
+
+// Ingest
+function ingestHandler(req, res) {
+  const d = loadData();
+  const stats = applyIngest(d, req.body || {}, { source: 'api', holdMs: VISIBLE_DELAY_MS });
   saveData(d);
-  res.json({ ok: true, received: rows.length, created, updated, total: d.order.length });
+  res.json({
+    ok: true,
+    received: stats.received,
+    created: stats.created,
+    updated: stats.updated,
+    held: stats.held,
+    total: stats.total,
+  });
 }
 app.post(['/pemanggilan/api/ingest', '/api/ingest'], auth, ingestHandler);
 
@@ -192,10 +324,8 @@ function listHandler(req, res) {
   const d = loadData();
   if (expireStalePlayRequests(d)) saveData(d);
   const status = req.query.status;
-  const ids = (d.order || []).slice().reverse();
-  let items = ids.map(id => d.rows[id]).filter(Boolean);
+  let items = visibleItems(d);
   if (status) items = items.filter(v => v.status === status);
-  // attach normalized convenience fields? keep raw; client maps. But provide id.
   res.json({ headers: d.headers, lastSync: d.lastSync, items });
 }
 app.get(['/pemanggilan/api/vehicles', '/api/vehicles'], auth, listHandler);
@@ -477,8 +607,58 @@ app.post(['/pemanggilan/api/queue/clear', '/api/queue/clear'], auth, (req, res) 
 
 // Clear all (for testing)
 app.post(['/pemanggilan/api/clear', '/api/clear'], auth, (req, res) => {
-  saveData({ headers: [], rows: {}, order: [], lastSync: null, commands: [], devices: {}, paused: false });
+  saveData(emptyData());
   res.json({ ok: true });
 });
 
-app.listen(PORT, '127.0.0.1', () => console.log(`pemanggilan backend listening on 127.0.0.1:${PORT}`));
+// Background Sheet pull (Apps Script Web App for interim, Google Sheets API for SA mode)
+if (SHEET_SOURCE !== 'none') {
+  startSheetPuller({
+    source: SHEET_SOURCE,
+    intervalMs: SHEET_PULL_INTERVAL_MS,
+    url: SHEET_PULL_URL,
+    token: SHEET_PULL_TOKEN,
+    keyColumn: SHEET_KEY_COLUMN,
+    credentialsPath: GOOGLE_APPLICATION_CREDENTIALS,
+    sheetId: SHEET_ID,
+    sheetName: SHEET_NAME,
+    tokenUrl: GOOGLE_TOKEN_URL,
+    apiBase: GOOGLE_SHEETS_API_BASE,
+  }, async (payload) => {
+    const d = loadData();
+    const stats = applyIngest(d, payload, { source: SHEET_SOURCE, holdMs: VISIBLE_DELAY_MS });
+    const now = new Date().toISOString();
+    d.sync = {
+      ...(d.sync || {}),
+      configured: true,
+      source: SHEET_SOURCE,
+      lastAttemptAt: now,
+      lastSuccessAt: now,
+      lastError: null,
+    };
+    saveData(d);
+    console.log(`[sheet-pull] ok source=${SHEET_SOURCE} received=${stats.received} created=${stats.created} updated=${stats.updated} held=${stats.held} total=${stats.total}`);
+  }, (err) => {
+    const message = String((err && err.message) || err);
+    try {
+      const d = loadData();
+      const now = new Date().toISOString();
+      d.sync = {
+        ...(d.sync || {}),
+        configured: true,
+        source: SHEET_SOURCE,
+        lastAttemptAt: now,
+        lastError: message,
+        lastSuccessAt: (d.sync && d.sync.lastSuccessAt) || d.lastSync || null,
+      };
+      saveData(d);
+    } catch (e) {
+      console.error('[sheet-pull] failed to persist error:', e.message);
+    }
+    console.error('[sheet-pull] error:', message);
+  });
+} else {
+  console.log('[sheet-pull] disabled (SHEET_SOURCE=none)');
+}
+
+app.listen(PORT, HOST, () => console.log(`pemanggilan backend listening on ${HOST}:${PORT}`));

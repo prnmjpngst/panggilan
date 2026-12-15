@@ -1,0 +1,649 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Display Pemanggilan</title>
+<style>
+  :root {
+    --bg: #071a2f;
+    --panel: #0d2947;
+    --panel-head: #12385f;
+    --line: #1d4870;
+    --text: #f4f8ff;
+    --muted: #9fc0dd;
+    --accent: #ffd66b;
+    --red: #e04b4b;
+    --green: #3dae6a;
+    --amber: #f5a623;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+    cursor: none;
+  }
+  #app {
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    padding: 2.1vh 2.2vw 1.8vh;
+    gap: 1.3vh;
+  }
+  .screen-header {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: .4vh 0 .8vh;
+  }
+  .screen-title {
+    font-size: clamp(22px, 3.3vh, 46px);
+    letter-spacing: .14em;
+    font-weight: 800;
+    color: #fff;
+  }
+  .table-card {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background: linear-gradient(180deg, var(--panel) 0%, #0a203a 100%);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow: 0 12px 32px rgba(0,0,0,.28);
+  }
+  .table-head,
+  .table-row {
+    display: grid;
+    grid-template-columns: 0.55fr 1.5fr 2fr 2.3fr 1.35fr;
+    align-items: center;
+    column-gap: 1.2vw;
+    padding: 0 1.4vw;
+  }
+  .table-head {
+    flex-shrink: 0;
+    height: clamp(42px, 7vh, 82px);
+    background: var(--panel-head);
+    border-bottom: 1px solid var(--line);
+    font-size: clamp(14px, 2vh, 28px);
+    font-weight: 700;
+    letter-spacing: .03em;
+    color: #dbeaff;
+  }
+  .table-head .col-status { text-align: center; }
+  .table-viewport {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .table-body { will-change: transform; }
+  .table-row {
+    min-height: clamp(48px, 8.2vh, 90px);
+    border-bottom: 1px solid rgba(159,192,221,.14);
+    font-size: clamp(15px, 2.35vh, 33px);
+    font-weight: 600;
+  }
+  .table-row:nth-child(odd) { background: rgba(255,255,255,.018); }
+  .cell-plate {
+    font-weight: 800;
+    letter-spacing: .04em;
+    color: #fff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .cell-muted {
+    color: var(--muted);
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .cell-status { justify-self: center; }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 7.6em;
+    padding: .35em 1em;
+    border-radius: 999px;
+    font-size: .82em;
+    font-weight: 800;
+    letter-spacing: .03em;
+    white-space: nowrap;
+  }
+  .badge-panggil {
+    background: rgba(224,75,75,.22);
+    color: #ffb9b9;
+    border: 1px solid rgba(224,75,75,.65);
+  }
+  .badge-lulus {
+    background: rgba(61,174,106,.22);
+    color: #bdf2d1;
+    border: 1px solid rgba(61,174,106,.65);
+  }
+  .badge-perbaikan {
+    background: rgba(245,166,35,.22);
+    color: #ffe2a8;
+    border: 1px solid rgba(245,166,35,.65);
+  }
+  .badge-lain {
+    background: rgba(159,192,221,.12);
+    color: #c9dcf0;
+    border: 1px solid rgba(159,192,221,.35);
+  }
+  .empty-state {
+    display: none;
+    padding: 8vh 2vw;
+    text-align: center;
+    color: var(--muted);
+    font-size: clamp(18px, 2.4vh, 32px);
+  }
+  .empty-state.show { display: block; }
+
+  .overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 4vh 4vw;
+    text-align: center;
+    background: radial-gradient(circle at 50% 40%, rgba(27,75,145,.96), rgba(4,14,28,.985));
+  }
+  .overlay.show { display: flex; }
+  .overlay-inner {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2.2vh;
+    max-width: 96vw;
+  }
+  .overlay-kicker {
+    font-size: clamp(20px, 3.4vh, 48px);
+    letter-spacing: .35em;
+    font-weight: 700;
+    color: #a9d1ff;
+    text-transform: uppercase;
+  }
+  .overlay-plate {
+    font-size: clamp(54px, 15vh, 210px);
+    line-height: 1;
+    font-weight: 900;
+    letter-spacing: .08em;
+    color: #fff;
+    text-shadow: 0 6px 30px rgba(0,0,0,.5);
+    overflow-wrap: anywhere;
+  }
+  .overlay-destination-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1.2vh;
+    margin-top: 1vh;
+  }
+  .overlay-dest-label {
+    font-size: clamp(16px, 2.4vh, 34px);
+    letter-spacing: .25em;
+    color: #a9d1ff;
+    font-weight: 700;
+  }
+  .overlay-destination {
+    font-size: clamp(34px, 7.5vh, 104px);
+    font-weight: 900;
+    letter-spacing: .06em;
+    color: var(--accent);
+    line-height: 1.05;
+  }
+  body.overlay-active .table-card {
+    filter: blur(2px);
+    opacity: .35;
+  }
+</style>
+</head>
+<body>
+<main id="app">
+  <header class="screen-header">
+    <div class="screen-title">INFORMASI KENDARAAN</div>
+  </header>
+  <section class="table-card">
+    <div class="table-head">
+      <div class="col-no">No</div>
+      <div>Nomor Uji</div>
+      <div>Nomor Kendaraan</div>
+      <div>Jenis Kendaraan</div>
+      <div class="col-status">Hasil Uji</div>
+    </div>
+    <div class="table-viewport" id="tableViewport">
+      <div class="table-body" id="tableBody"></div>
+    </div>
+    <div class="empty-state" id="emptyState">Tidak ada kendaraan yang belum selesai</div>
+  </section>
+</main>
+
+<div id="overlay" class="overlay" aria-hidden="true">
+  <div class="overlay-inner">
+    <div id="overlayKicker" class="overlay-kicker">PANGGILAN</div>
+    <div id="overlayPlate" class="overlay-plate"></div>
+    <div id="overlayDestinationWrap" class="overlay-destination-wrap">
+      <div class="overlay-dest-label">TUJUAN</div>
+      <div id="overlayDestination" class="overlay-destination"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const API = '';
+const API_KEY = 'panggilan-dev-key-2026-change-me';
+const params = new URLSearchParams(location.search);
+const POLL_MS = Math.max(300, Number(params.get('poll') || 1500) || 1500);
+const REPEAT_COUNT = Math.max(1, Number(params.get('repeat') || 2) || 2);
+const delayParam = params.get('delay');
+const REPEAT_DELAY_MS = delayParam === null || delayParam === '' ? 5000 : Math.max(0, Number(delayParam) || 0);
+const DEVICE_NAME = params.get('name') || 'Display TV';
+const LS_DEVICE = 'panggilan_display_device_id';
+const LS_PLAYS = 'panggilan_display_processed_plays';
+const LS_CMDS = 'panggilan_display_processed_commands';
+
+function esc(s){ return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+async function api(path, opts = {}) {
+  const headers = Object.assign({ 'X-API-Key': API_KEY, 'User-Agent': 'Panggil-Display' }, opts.headers || {});
+  const res = await fetch(API + path, Object.assign({}, opts, { headers }));
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  return res.json();
+}
+
+let deviceId = '';
+try { deviceId = localStorage.getItem(LS_DEVICE) || ''; } catch (e) {}
+if (!deviceId) {
+  deviceId = 'display-' + Math.random().toString(36).slice(2, 10);
+  try { localStorage.setItem(LS_DEVICE, deviceId); } catch (e) {}
+}
+
+function loadIdSet(key) {
+  try {
+    const arr = JSON.parse(localStorage.getItem(key) || '[]');
+    return new Set(Array.isArray(arr) ? arr.map(String) : []);
+  } catch (e) { return new Set(); }
+}
+function persistSet(key, set) {
+  if (set.size > 500) {
+    const keep = [...set].slice(-500);
+    set.clear();
+    keep.forEach(v => set.add(v));
+  }
+  try { localStorage.setItem(key, JSON.stringify([...set])); } catch (e) {}
+}
+let processedPlays = loadIdSet(LS_PLAYS);
+let processedCommands = loadIdSet(LS_CMDS);
+
+function plateFrom(v) { return String((v.raw && (v.raw['NOMOR KENDARAAN'] || v.raw.plate)) || v.id || '').trim(); }
+function resultFrom(v) { return String((v.raw && (v.raw['HASIL UJI'] || v.raw.result)) ?? '').trim(); }
+function jenisFrom(v) { return String((v.raw && v.raw['JENIS KENDARAAN']) ?? '').trim(); }
+function nomorUjiFrom(v) { return String((v.raw && v.raw['NOMOR UJI']) || v.id || '').trim(); }
+
+function resultUpper(v) { return resultFrom(v).toUpperCase(); }
+function statusClass(res) {
+  const r = String(res || '').trim().toUpperCase();
+  if (r === 'PANGGIL') return 'badge-panggil';
+  if (r === 'LULUS') return 'badge-lulus';
+  if (r === 'PERBAIKAN' || r === 'TIDAK LULUS') return 'badge-perbaikan';
+  return 'badge-lain';
+}
+function destinationForResult(res) {
+  return String(res || '').trim().toUpperCase() === 'LULUS' ? 'LOKET PENGAMBILAN' : 'RUANG PENGUJI';
+}
+
+// ===== Table rendering + ping-pong vertical scrolling =====
+let lastTableSignature = '';
+let scrollOffset = 0;
+let scrollDir = 1;
+let scrollMax = 0;
+let lastScrollTs = 0;
+let overlayActive = false;
+
+function rowHtml(v, index) {
+  const res = resultFrom(v);
+  const cls = statusClass(res);
+  return '<div class="table-row">'
+    + '<div class="cell-muted">' + (index + 1) + '</div>'
+    + '<div class="cell-muted">' + esc(nomorUjiFrom(v)) + '</div>'
+    + '<div class="cell-plate">' + esc(plateFrom(v)) + '</div>'
+    + '<div class="cell-muted">' + esc(jenisFrom(v) || '-') + '</div>'
+    + '<div class="cell-status"><span class="badge ' + cls + '">' + esc(res || '-') + '</span></div>'
+    + '</div>';
+}
+
+function updateScrollBounds() {
+  const viewport = document.getElementById('tableViewport');
+  const body = document.getElementById('tableBody');
+  if (!viewport || !body) return;
+  scrollMax = Math.max(0, body.scrollHeight - viewport.clientHeight);
+  if (scrollMax === 0) {
+    scrollOffset = 0;
+    body.style.transform = 'translateY(0px)';
+  } else {
+    scrollOffset = Math.min(scrollOffset, scrollMax);
+    body.style.transform = 'translateY(' + (-scrollOffset) + 'px)';
+  }
+}
+
+function renderTable(items) {
+  const list = Array.isArray(items) ? items : [];
+  const signature = JSON.stringify(list.map(v => [v.id, nomorUjiFrom(v), plateFrom(v), jenisFrom(v), resultFrom(v)]));
+  if (signature === lastTableSignature) return;
+  lastTableSignature = signature;
+
+  const body = document.getElementById('tableBody');
+  const empty = document.getElementById('emptyState');
+  if (!list.length) {
+    body.innerHTML = '';
+    empty.classList.add('show');
+    updateScrollBounds();
+    return;
+  }
+  empty.classList.remove('show');
+  body.innerHTML = list.map(rowHtml).join('');
+  requestAnimationFrame(updateScrollBounds);
+}
+
+function animateScroll(ts) {
+  if (!lastScrollTs) lastScrollTs = ts;
+  const dt = Math.min(0.1, (ts - lastScrollTs) / 1000);
+  lastScrollTs = ts;
+  if (!overlayActive && scrollMax > 0) {
+    const speed = 55; // px/s, slow and readable for a TV
+    scrollOffset += scrollDir * speed * dt;
+    if (scrollOffset >= scrollMax) {
+      scrollOffset = scrollMax;
+      scrollDir = -1;
+    } else if (scrollOffset <= 0) {
+      scrollOffset = 0;
+      scrollDir = 1;
+    }
+    const body = document.getElementById('tableBody');
+    if (body) body.style.transform = 'translateY(' + (-scrollOffset) + 'px)';
+  }
+  requestAnimationFrame(animateScroll);
+}
+requestAnimationFrame(animateScroll);
+window.addEventListener('resize', () => requestAnimationFrame(updateScrollBounds));
+
+// ===== Overlay =====
+function showOverlay(opts) {
+  overlayActive = true;
+  document.body.classList.add('overlay-active');
+  const overlay = document.getElementById('overlay');
+  const kicker = document.getElementById('overlayKicker');
+  const plateEl = document.getElementById('overlayPlate');
+  const destWrap = document.getElementById('overlayDestinationWrap');
+  const destEl = document.getElementById('overlayDestination');
+
+  if (opts && opts.mode === 'mulai-uji') {
+    kicker.textContent = 'INFORMASI';
+    plateEl.textContent = 'MULAI UJI';
+    destWrap.style.display = 'none';
+  } else {
+    kicker.textContent = 'PANGGILAN';
+    plateEl.textContent = (opts && opts.plate) || '-';
+    destWrap.style.display = '';
+    destEl.textContent = (opts && opts.destination) || '-';
+  }
+  overlay.classList.add('show');
+  overlay.setAttribute('aria-hidden', 'false');
+}
+function hideOverlay() {
+  const overlay = document.getElementById('overlay');
+  overlay.classList.remove('show');
+  overlay.setAttribute('aria-hidden', 'true');
+  document.body.classList.remove('overlay-active');
+  overlayActive = false;
+}
+
+// ===== Audio clips =====
+function sleep(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
+
+function buildClips(plate, gagal) {
+  const plateChars = String(plate || '').toUpperCase().split('').filter(ch => /[A-Z0-9]/.test(ch));
+  const plateClips = plateChars.map(ch => /[0-9]/.test(ch) ? (ch + '.mp3') : (ch.toLowerCase() + '.mp3'));
+  const tujuan = gagal ? 'ruang-penguji.mp3' : 'loket-pengambilan.mp3';
+  const clips = ['panggilan.mp3'];
+
+  function addPlateWithDelays(list, listClips, chars) {
+    listClips.forEach((clip, idx) => {
+      list.push(clip);
+      if (idx < listClips.length - 1) {
+        const current = chars[idx];
+        const next = chars[idx + 1];
+        let delay = 80;
+        if (/[A-Z]/.test(current) && /[0-9]/.test(next)) delay = 160;
+        else if (/[0-9]/.test(current) && /[0-9]/.test(next)) delay = 80;
+        else if (/[0-9]/.test(current) && /[A-Z]/.test(next)) delay = 160;
+        else if (/[A-Z]/.test(current) && /[A-Z]/.test(next)) delay = 40;
+        list.push(delay);
+      }
+    });
+  }
+
+  addPlateWithDelays(clips, plateClips, plateChars);
+  clips.push(tujuan);
+  clips.push('saya-ulangi.mp3');
+  addPlateWithDelays(clips, plateClips, plateChars);
+  clips.push(tujuan);
+  return clips;
+}
+
+function playClip(name) {
+  return new Promise(resolve => {
+    let settled = false;
+    let audio = null;
+    let timer = null;
+    const finish = ok => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      if (audio) {
+        audio.onended = null;
+        audio.onerror = null;
+        try { audio.pause(); } catch (e) {}
+      }
+      resolve(ok);
+    };
+    try {
+      audio = new Audio('audio/' + encodeURIComponent(name));
+      timer = setTimeout(() => finish(false), 6000);
+      audio.onended = () => finish(true);
+      audio.onerror = () => finish(false);
+      const p = audio.play();
+      if (p && typeof p.catch === 'function') p.catch(() => setTimeout(() => finish(false), 200));
+    } catch (e) {
+      finish(false);
+    }
+  });
+}
+
+async function playSequence(items) {
+  let ok = true;
+  for (const item of items) {
+    if (typeof item === 'number') {
+      await sleep(item);
+    } else if (!(await playClip(item))) {
+      ok = false;
+    }
+  }
+  return ok;
+}
+
+// ===== Announcement tasks =====
+function makeVehicleTask(v) {
+  const plate = plateFrom(v);
+  const result = resultUpper(v);
+  const destination = destinationForResult(result);
+  const gagal = result !== 'LULUS';
+  const playId = String(v.playRequestId || (v.id + ':' + v.playRequestedAt));
+  return {
+    kind: 'vehicle',
+    vehicle: v,
+    processedId: playId,
+    plate,
+    destination,
+    clips: buildClips(plate, gagal),
+    repeats: REPEAT_COUNT,
+  };
+}
+
+function makeCommandTask(c) {
+  if (c.type === 'mulai-uji') {
+    return { kind: 'command', command: c, mode: 'mulai-uji' };
+  }
+  const plate = c.plate || '';
+  const gagal = !!c.gagal;
+  return {
+    kind: 'command',
+    command: c,
+    plate,
+    destination: gagal ? 'RUANG PENGUJI' : 'LOKET PENGAMBILAN',
+    clips: buildClips(plate, gagal),
+    repeats: 1,
+  };
+}
+
+async function playTask(task) {
+  let success = true;
+  if (task.mode === 'mulai-uji') showOverlay({ mode: 'mulai-uji' });
+  else showOverlay({ plate: task.plate, destination: task.destination });
+
+  try {
+    if (task.mode === 'mulai-uji') {
+      success = await playClip('mulai-uji.mp3');
+    } else {
+      const clips = task.clips || buildClips(task.plate, !!task.gagal);
+      const repeats = Math.max(1, task.repeats || 1);
+      for (let i = 0; i < repeats; i++) {
+        const ok = await playSequence(clips);
+        if (!ok) success = false;
+        if (i < repeats - 1 && REPEAT_DELAY_MS > 0) await sleep(REPEAT_DELAY_MS);
+      }
+    }
+  } catch (err) {
+    success = false;
+    console.warn('[display] playback error', err);
+  }
+
+  // Mark processed before yielding so the next poll cannot replay the same request.
+  if (task.kind === 'vehicle') {
+    processedPlays.add(String(task.processedId));
+    persistSet(LS_PLAYS, processedPlays);
+  } else if (task.kind === 'command') {
+    processedCommands.add(String(task.command.id));
+    persistSet(LS_CMDS, processedCommands);
+  }
+
+  await sleep(150);
+  hideOverlay();
+
+  if (task.kind === 'vehicle') {
+    try {
+      await api('/api/vehicles/' + encodeURIComponent(task.vehicle.id) + '/played', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ success, error: success ? null : 'playback failed' }),
+      });
+    } catch (err) {
+      console.warn('[display] confirm played failed', err);
+    }
+  } else if (task.kind === 'command') {
+    try {
+      await api('/api/commands/' + encodeURIComponent(task.command.id) + '/done', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ success, error: success ? null : 'playback failed' }),
+      });
+    } catch (err) {
+      console.warn('[display] confirm command failed', err);
+    }
+  }
+}
+
+// ===== Polling loop =====
+let tickBusy = false;
+let lastRegisterAt = 0;
+
+async function registerDevice(force = false) {
+  if (!force && Date.now() - lastRegisterAt < 10000) return;
+  lastRegisterAt = Date.now();
+  await api('/api/devices/register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id: deviceId, name: DEVICE_NAME }),
+  });
+}
+
+async function tick() {
+  if (tickBusy) return;
+  tickBusy = true;
+  try {
+    try { await registerDevice(); } catch (e) {}
+
+    const meta = await api('/api/meta');
+    const paused = !!meta.paused;
+    const vehiclesRes = await api('/api/vehicles');
+    const vehicles = Array.isArray(vehiclesRes.items) ? vehiclesRes.items : [];
+    renderTable(vehicles);
+
+    if (!overlayActive && !paused) {
+      let candidate = null;
+
+      for (const v of vehicles) {
+        if (!v.playRequestedAt) continue;
+        if (v.playTargetDevice && v.playTargetDevice !== deviceId) continue;
+        if (v.playedAt && String(v.playRequestedAt) <= String(v.playedAt)) continue;
+        const playId = String(v.playRequestId || (v.id + ':' + v.playRequestedAt));
+        if (processedPlays.has(playId)) continue;
+        candidate = { kind: 'vehicle', item: v };
+        break;
+      }
+
+      if (!candidate) {
+        const commandsRes = await api('/api/commands?pending=1');
+        const commands = (commandsRes.commands || []).slice().sort((a, b) => {
+          const A = String(a.createdAt || ''), B = String(b.createdAt || '');
+          return A < B ? -1 : A > B ? 1 : 0;
+        });
+        for (const c of commands) {
+          if (c.doneAt) continue;
+          if (c.targetDevice && c.targetDevice !== deviceId) continue;
+          if (processedCommands.has(String(c.id))) continue;
+          candidate = { kind: 'command', item: c };
+          break;
+        }
+      }
+
+      if (candidate) {
+        if (candidate.kind === 'vehicle') void playTask(makeVehicleTask(candidate.item));
+        else void playTask(makeCommandTask(candidate.item));
+      }
+    }
+  } catch (e) {
+    // Keep the last table visible when the backend is temporarily unreachable.
+  } finally {
+    tickBusy = false;
+    setTimeout(tick, POLL_MS);
+  }
+}
+
+// Start
+registerDevice(true).catch(() => {});
+tick();
+</script>
+</body>
+</html>

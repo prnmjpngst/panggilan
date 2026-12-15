@@ -23,19 +23,37 @@ const CONFIG = {
   ],
 };
 
-function poll() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const sheet = ss.getSheetByName(CONFIG.SHEET_NAME) || ss.getActiveSheet();
+function readSheetPayload_() {
+  const sheet = getSheet_();
   const values = sheet.getDataRange().getValues();
-  if (values.length < 2) return;
+  if (!values.length) return { headers: [], rows: [], keyColumn: CONFIG.KEY_COLUMN };
   const headers = values[0].map(h => String(h).trim());
   const rows = values.slice(1).map(r => {
     const obj = {};
     headers.forEach((h, i) => { obj[h] = r[i]; });
     return obj;
   }).filter(r => Object.values(r).some(v => v !== '' && v != null));
+  return { headers: headers, rows: rows, keyColumn: CONFIG.KEY_COLUMN };
+}
 
-  const payload = JSON.stringify({ headers: headers, rows: rows, keyColumn: CONFIG.KEY_COLUMN });
+// GET endpoint for local backend pull (deploy as Web App: Execute as Me, Anyone).
+// Set the Script Property PULL_TOKEN, then set SHEET_PULL_URL + SHEET_PULL_TOKEN in backend/.env.
+function doGet(e) {
+  try {
+    const expected = PropertiesService.getScriptProperties().getProperty('PULL_TOKEN') || '';
+    const token = (e && e.parameter && e.parameter.token) || '';
+    if (!expected || token !== expected) {
+      return jsonResponse_({ ok: false, error: 'unauthorized' });
+    }
+    return jsonResponse_(Object.assign({ ok: true }, readSheetPayload_()));
+  } catch (err) {
+    return jsonResponse_({ ok: false, error: String(err) });
+  }
+}
+
+// Legacy push to the public backend (kept for the old deployment path).
+function poll() {
+  const payload = JSON.stringify(readSheetPayload_());
   const res = UrlFetchApp.fetch(CONFIG.BACKEND_URL + '/api/ingest', {
     method: 'post',
     contentType: 'application/json',

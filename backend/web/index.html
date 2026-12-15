@@ -65,6 +65,7 @@
   .actions { display:flex; gap:6px; flex-shrink:0; }
   .actions button { padding:8px 10px; }
   .empty { background:#fff; border-radius:10px; padding:24px; text-align:center; color:var(--muted); }
+  .sync-warning { background:#fff0c2; color:#7a5200; border:1px solid #f0d58a; border-radius:8px; padding:10px 12px; margin-bottom:10px; font-size:13px; }
 
   /* Config modal */
   .modal-backdrop { display:none; position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:1100; align-items:center; justify-content:center; padding:16px; }
@@ -146,6 +147,8 @@
   <div class="toolbar">
     <button onclick="refresh()">Refresh</button>
   </div>
+
+  <div id="syncWarning" class="sync-warning" style="display:none"></div>
 
   <div id="listHead" class="list-head"></div>
   <div id="list"></div>
@@ -443,12 +446,33 @@ function syncPauseUI(paused){
 }
 
 // ===== Refresh =====
+function renderSyncWarning(meta){
+  const el = document.getElementById('syncWarning');
+  if(!el) return;
+  const src = meta && meta.sync;
+  if(!src || !src.configured){ el.style.display = 'none'; return; }
+  const last = src.lastSuccessAt ? Date.parse(src.lastSuccessAt) : 0;
+  const interval = Number(src.intervalMs) || 15000;
+  const stale = !last || (Date.now() - last) > Math.max(30000, interval * 3);
+  let msg = '';
+  if(src.lastError){
+    msg = 'Sinkronisasi sheet gagal: ' + src.lastError;
+    if(src.lastSuccessAt) msg += ' · data terakhir ' + new Date(src.lastSuccessAt).toLocaleString('id-ID');
+  } else if(stale){
+    msg = 'Data sheet belum sinkron';
+    if(src.lastSuccessAt) msg += ' sejak ' + new Date(src.lastSuccessAt).toLocaleString('id-ID');
+  }
+  el.textContent = msg;
+  el.style.display = msg ? 'block' : 'none';
+}
+
 async function refresh(){
   try {
     const d = await api('/api/vehicles');
     lastData = d;
     pruneCalled(d.items || []);
     render();
+    try { renderSyncWarning(await api('/api/meta')); } catch(e){}
     await loadDevices();
   } catch(e){
     console.error('Gagal memuat:', e);
