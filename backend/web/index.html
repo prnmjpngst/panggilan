@@ -111,6 +111,7 @@
   <button class="drawer-item penguji-only" onclick="testPlay(false)">Test Loket</button>
   <button class="drawer-item penguji-only" onclick="testPlay(true)">Test Ruang Penguji</button>
   <button class="drawer-item" onclick="mulaiUji()">Mulai Uji</button>
+  <button class="drawer-item petugas-only" onclick="testAudio()">Test Audio</button>
   <div class="drawer-section">Kontrol</div>
   <button class="drawer-item" onclick="goQueue()">Lihat Antrean</button>
   <button class="drawer-item" onclick="clearQueue()">Bersihkan Antrean</button>
@@ -140,6 +141,7 @@
     <button class="secondary penguji-only" onclick="testPlay(false)">Test Loket</button>
     <button class="secondary penguji-only" onclick="testPlay(true)">Test Ruang Penguji</button>
     <button class="secondary" onclick="mulaiUji()">Mulai Uji</button>
+    <button class="secondary petugas-only" onclick="testAudio()">Test Audio</button>
   </div>
 
   <div class="toolbar">
@@ -245,6 +247,9 @@ function updateRoleUI(){
   // Test / Mulai Uji hanya untuk Penguji.
   const isPenguji = currentRole === 'penguji';
   document.querySelectorAll('.penguji-only').forEach(el => { el.style.display = isPenguji ? '' : 'none'; });
+  // Test Audio hanya untuk Petugas Loket.
+  const isPetugas = currentRole === 'petugas';
+  document.querySelectorAll('.petugas-only').forEach(el => { el.style.display = isPetugas ? '' : 'none'; });
 }
 
 function toggleRoleMenu(e){
@@ -422,6 +427,15 @@ async function mulaiUji(){
     const target = document.getElementById('deviceSelect').value || null;
     await api('/api/commands', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({type:'mulai-uji', targetDevice: target})});
     alert('Mulai Uji dikirim ke perangkat');
+  } catch(e){ alert('Gagal: '+e.message); }
+}
+
+async function testAudio(){
+  closeMenu();
+  try {
+    const target = document.getElementById('deviceSelect').value || null;
+    await api('/api/commands', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({type:'indonesia-raya', targetDevice: target})});
+    alert('Test Audio dikirim ke perangkat');
   } catch(e){ alert('Gagal: '+e.message); }
 }
 

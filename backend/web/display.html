@@ -395,7 +395,11 @@ function showOverlay(opts) {
   const destWrap = document.getElementById('overlayDestinationWrap');
   const destEl = document.getElementById('overlayDestination');
 
-  if (opts && opts.mode === 'mulai-uji') {
+  if (opts && opts.mode === 'single') {
+    kicker.textContent = opts.kicker || 'INFORMASI';
+    plateEl.textContent = opts.title || '';
+    destWrap.style.display = 'none';
+  } else if (opts && opts.mode === 'mulai-uji') {
     kicker.textContent = 'INFORMASI';
     plateEl.textContent = 'MULAI UJI';
     destWrap.style.display = 'none';
@@ -510,7 +514,10 @@ function makeVehicleTask(v) {
 
 function makeCommandTask(c) {
   if (c.type === 'mulai-uji') {
-    return { kind: 'command', command: c, mode: 'mulai-uji' };
+    return { kind: 'command', command: c, mode: 'single', clip: 'mulai-uji.mp3', kicker: 'INFORMASI', title: 'MULAI UJI' };
+  }
+  if (c.type === 'indonesia-raya') {
+    return { kind: 'command', command: c, mode: 'single', clip: 'indonesia-raya.mp3', kicker: 'LAGU KEBANGSAAN', title: 'INDONESIA RAYA' };
   }
   const plate = c.plate || '';
   const gagal = !!c.gagal;
@@ -526,12 +533,12 @@ function makeCommandTask(c) {
 
 async function playTask(task) {
   let success = true;
-  if (task.mode === 'mulai-uji') showOverlay({ mode: 'mulai-uji' });
+  if (task.mode === 'single') showOverlay({ mode: 'single', kicker: task.kicker, title: task.title });
   else showOverlay({ plate: task.plate, destination: task.destination });
 
   try {
-    if (task.mode === 'mulai-uji') {
-      success = await playClip('mulai-uji.mp3');
+    if (task.mode === 'single') {
+      success = await playClip(task.clip);
     } else {
       const clips = task.clips || buildClips(task.plate, !!task.gagal);
       const repeats = Math.max(1, task.repeats || 1);
