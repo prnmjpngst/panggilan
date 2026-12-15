@@ -35,6 +35,21 @@ with `GET /api/sheet/ping` (header `X-API-Key`).
 ## API key
 Sample key in repo: `panggilan-dev-key-2026-change-me`. Change for production in backend `.env`, Apps Script, and app Config.
 
+## Setup dependencies (local / Termux)
+Run one of the setup scripts from the repository root:
+
+```bash
+# Termux / Linux (installs Node.js if missing, npm install, creates backend/.env)
+bash scripts/setup-local.sh
+```
+
+```powershell
+# Windows PowerShell
+powershell -ExecutionPolicy Bypass -File scripts\setup-local.ps1
+```
+
+The script creates `backend/.env` from `.env.example` only when it does not exist, installs backend dependencies, and prints the next commands. Test data is gitignored; copy a snapshot to `backend/data/pemanggilan.json` or configure `SHEET_SOURCE` in `.env`. On Termux run `termux-wake-lock` before starting the server.
+
 ## Local network (PC server + TV display)
 The backend also serves the TV display page and audio clips, so one Windows PC can act as server + player:
 
