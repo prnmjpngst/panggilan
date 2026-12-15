@@ -47,6 +47,7 @@ The backend also serves the TV display page and audio clips, so one Windows PC c
 Sample values are in `backend/.env.example`. The backend loads `backend/.env` on startup.
 
 - `API_KEY` — shared by backend, web pages, and display page.
+- `HOST=0.0.0.0` — listen on all LAN interfaces (default `127.0.0.1` when unset; use `127.0.0.1` behind a local reverse proxy).
 - `VISIBLE_DELAY_MS=10000` — new or changed `HASIL UJI` rows stay hidden for 10s before entering the list.
 - `SHEET_SOURCE=apps_script` — interim pull through Apps Script Web App `doGet`.
   - `SHEET_PULL_URL`, `SHEET_PULL_TOKEN`
