@@ -1,57 +1,69 @@
 # Pemanggilan
 
-Android front-end + backend for playing vehicle inspection announcements over loudspeaker.
+Aplikasi pengumuman hasil pemeriksaan kendaraan lewat loudspeaker: backend Go + SQLite, web operator, web display/TV, dan player Windows C# WPF.
 
 ## Parts
-- `backend/` Node/Express service (port 8050), exposed at https://prnmjpngst.pw/pemanggilan
-- `android/` Native Android app (Kotlin + Compose)
-- `apps-script/poll.gs` Google Sheets poller
+- `backend/` — Go HTTP service + SQLite (`port 8050`), static web + audio/branding assets (embedded in the Go binary), sheet pull (Apps Script / Google Sheets API).
+- `backend/web/` — operator web (`index.html`, `queue.html`), web display (`display.html`), audio clips, branding logos.
+- `player-windows/` — native Windows WPF player (.NET Framework 4.8), auto fullscreen on extended monitor, NAudio multi-output.
+- `apps-script/poll.gs` — Google Apps Script `doGet` pull endpoint (and legacy evaluation `doPost`).
+- `android/` — legacy Android app source (no longer the main player).
+- `backend/src/` + `backend/package.json` — legacy Node/Express implementation kept for reference.
 
-## Backend run
-```
-cd backend
-cp .env.example .env  # edit API_KEY
-npm install
-npm start
-```
-
-## Android build
-GitHub Actions builds debug APK on push. Or locally with Gradle 8.9:
-```
-cd android
-gradle assembleDebug
-```
-
-## Apps Script
-Paste `apps-script/poll.gs` into the sheet's Apps Script, set triggers (onEdit + every minute).
-
-## Evaluation form
-`backend/web/evaluasi.html` lets a Penguji fill test results and save them back to
-the sheet. Deploy the same Apps Script as a Web App (Execute as: Me, Who has
-access: Anyone) and set `SHEET_WEBAPP_URL` in `backend/.env`. Without it the form
-still saves to the backend but reports "belum tersinkron". Check the connection
-with `GET /api/sheet/ping` (header `X-API-Key`).
-
-## API key
-Sample key in repo: `panggilan-dev-key-2026-change-me`. Change for production in backend `.env`, Apps Script, and app Config.
-
-## Setup dependencies (local / Termux)
-Run one of the setup scripts from the repository root:
-
+## Backend run (Go)
 ```bash
-# Termux / Linux (installs Node.js if missing, npm install, creates backend/.env)
+cd backend
+cp .env.example .env  # edit API_KEY / SHEET_SOURCE if needed
+go build -o panggilan-backend .
+./panggilan-backend
+```
+
+- Default listen: `HOST=127.0.0.1`, `PORT=8050`; set `HOST=0.0.0.0` for LAN.
+- State is stored in SQLite (`DB_FILE=./data/pemanggilan.db`). On first start, if the DB is new and `DATA_FILE=./data/pemanggilan.json` exists, the legacy JSON snapshot is imported automatically.
+- Static web/audio/branding are embedded into the Go binary (`//go:embed web`). Set `WEB_DIR` to serve from disk during development.
+- Operator: `http://localhost:8050/` · Display: `http://localhost:8050/display.html`.
+- API prefix support: `/api/...` and `/pemanggilan/api/...` both work.
+
+## Setup dependencies (local / Termux / Ubuntu)
+```bash
+# Linux / Termux: installs Go if missing, builds backend, creates backend/.env
 bash scripts/setup-local.sh
 ```
 
 ```powershell
-# Windows PowerShell
+# Windows PowerShell (builds panggilan-backend.exe)
 powershell -ExecutionPolicy Bypass -File scripts\setup-local.ps1
 ```
 
-The script creates `backend/.env` from `.env.example` only when it does not exist, installs backend dependencies, and prints the next commands. Test data is gitignored; copy a snapshot to `backend/data/pemanggilan.json` or configure `SHEET_SOURCE` in `.env`. On Termux run `termux-wake-lock` before starting the server.
+`setup-local.sh` requires Go 1.22+ (Ubuntu 24.04 apt `golang-go` works). It creates `backend/.env` from `.env.example` only when missing, builds `backend/panggilan-backend`, and prints the next commands. On Termux run `termux-wake-lock` before starting the server.
+
+## Ubuntu Server host (fresh install, no display server)
+The C# WPF player is Windows-only. On Ubuntu, the host uses the Go backend + `display.html` in Chrome kiosk on the TV HDMI output.
+
+On a fresh Ubuntu Server:
+
+```bash
+# 1) from the repo folder, as a normal user: Go + build binary + backend/.env
+bash scripts/setup-local.sh
+
+# 2) install minimal X11 display server + Chrome kiosk + Go backend systemd service
+sudo bash scripts/setup-ubuntu-kiosk.sh
+# optional: sudo KIOSK_USER=ubuntu bash scripts/setup-ubuntu-kiosk.sh
+
+# 3) reboot to start kiosk on tty1
+sudo reboot
+```
+
+`setup-ubuntu-kiosk.sh` installs `xserver-xorg`, `xinit`, `openbox`, `unclutter`, `x11-xserver-utils`, `golang-go`, ALSA/PulseAudio, and Google Chrome `.deb`; builds the Go backend; creates `.env`; creates `panggilan-backend.service`; enables tty1 autologin and a `.profile` block that starts `/usr/local/bin/panggilan-kiosk.sh` via `startx`. The kiosk script waits for `http://127.0.0.1:8050/health`, disables blanking, launches Chrome kiosk on `http://localhost:8050/display.html` with autoplay allowed.
+
+Notes:
+- TV must be connected by HDMI and visible to the server; check `xrandr`/Xorg logs if the display is not detected.
+- With multiple outputs, make the TV the primary X output (for example `xrandr --output HDMI-1 --primary` in the kiosk script).
+- Ubuntu audio uses ALSA/PulseAudio; use `pactl list short sinks` and `pactl set-default-sink ...`.
+- Controls: `systemctl status panggilan-backend`, `journalctl -u panggilan-backend -f`.
 
 ## Windows C# WPF player
-`player-windows/` is a lightweight native Windows player (.NET Framework 4.8 WPF) for the TV display. It replaces the Chrome display player; backend and web operator stay the same.
+`player-windows/` is a lightweight native Windows player (.NET Framework 4.8 WPF) for the TV display. Backend and web operator stay the same (Go backend on the Ubuntu/LAN host).
 
 - No Electron/Chrome/WebView2; output is `PemanggilanPlayer.exe` (~57 KB) + DLLs + bundled `audio/` and `branding/` (~6.5 MB total).
 - Automatically fullscreen on the extended monitor (`Monitor` config: `auto` = non-primary, `primary`, `0`, `1`, or a device name like `DISPLAY2`).
@@ -70,60 +82,32 @@ Build:
 # From repo root (requires .NET SDK 8; builds net48 exe on Windows or Linux with EnableWindowsTargeting)
 dotnet build player-windows/PemanggilanPlayer.csproj -c Release
 ```
-Output is in `player-windows/bin/Release/net48/`. Run `PemanggilanPlayer.exe`; copy `player.config.example.json` to `player.config.json` next to the exe if you need to change BaseUrl/ApiKey/DeviceName/Monitor. When using the C# player, set `AUTO_OPEN_DISPLAY=0` in `backend/.env` so Chrome is not opened too.
+Output is in `player-windows/bin/Release/net48/`. Run `PemanggilanPlayer.exe`; copy `player.config.example.json` to `player.config.json` next to the exe if you need to change BaseUrl/ApiKey/DeviceName/Monitor/AudioOutputs.
 
-## Ubuntu Server host (fresh install, no display server)
-The C# WPF player is Windows-only. On Ubuntu, the host uses the Express backend + `display.html` in Chrome kiosk on the TV's HDMI output.
-
-On a fresh Ubuntu Server:
-
-```bash
-# 1) from the repo folder, as a normal user: Node/npm + backend deps + backend/.env
-bash scripts/setup-local.sh
-
-# 2) install minimal X11 display server + Chrome kiosk + backend service (needs sudo)
-sudo bash scripts/setup-ubuntu-kiosk.sh
-# optional: sudo KIOSK_USER=ubuntu bash scripts/setup-ubuntu-kiosk.sh
-
-# 3) reboot to start the kiosk on tty1
-sudo reboot
-```
-
-`setup-ubuntu-kiosk.sh` installs `xserver-xorg`, `xinit`, `openbox`, `unclutter`, `x11-xserver-utils`, `nodejs/npm`, ALSA/PulseAudio, and Google Chrome `.deb`; installs backend dependencies + `.env`; creates `panggilan-backend.service`; enables tty1 autologin and a `.profile` block that starts `/usr/local/bin/panggilan-kiosk.sh` via `startx`. The kiosk script waits for `http://127.0.0.1:8050/health`, disables blanking, launches Chrome kiosk on `http://localhost:8050/display.html` with autoplay allowed.
-
-Notes:
-- TV must be connected by HDMI and visible to the server; check `xrandr`/Xorg logs if the display is not detected.
-- With multiple outputs, make the TV the primary X output (for example with `xrandr --output HDMI-1 --primary` in the kiosk script).
-- Ubuntu audio uses ALSA/PulseAudio; use `pactl set-default-sink ...` / `pactl list short sinks` to select outputs. Multi-device mixing can be done with PulseAudio `module-combine-sink` or PipeWire when needed.
-- Set `AUTO_OPEN_DISPLAY=0` in `backend/.env` when using kiosk autostart so the backend does not try to open another browser.
-- Controls: `systemctl status panggilan-backend`, `journalctl -u panggilan-backend -f`.
-
-## Local network (PC server + TV display)
-The backend also serves the TV display page and audio clips, so one Windows PC can act as server + player:
-
-- Operator web: `http://<PC-IP>:8050/` (Penguji / Petugas Loket)
+## Web display / local network
+- Operator web: `http://<HOST-IP>:8050/` (Penguji / Petugas Loket)
 - TV display: `http://localhost:8050/display.html`
-- Kiosk launch: Chrome with `--kiosk --autoplay-policy=no-user-gesture-required --app=http://localhost:8050/display.html` on the TV's HDMI display.
+- Kiosk launch: Chrome with `--kiosk --autoplay-policy=no-user-gesture-required --app=http://localhost:8050/display.html` on the TV HDMI display.
 - The display registers itself as a device, polls vehicles/commands, scrolls the active table, shows one overlay for the whole audio playback, and never auto-plays announcements.
-- On Windows, `npm start` automatically opens Chrome incognito with `--autoplay-policy=no-user-gesture-required --app=http://localhost:8050/display.html` after the backend listens. Set `AUTO_OPEN_DISPLAY=0` to disable; override Chrome path with `CHROME_PATH` or flags with `DISPLAY_CHROME_ARGS`.
-- If you open the display in normal Chrome/Edge instead of kiosk mode, click **Aktifkan Suara** once so the browser allows audio playback; alternatively launch Chrome with `--autoplay-policy=no-user-gesture-required`.
+- If you open the display in normal Chrome/Edge instead of kiosk mode, click **Aktifkan Suara** once so the browser allows audio playback.
 
 ### Backend config (`backend/.env`)
-Sample values are in `backend/.env.example`. The backend loads `backend/.env` on startup.
+Sample values are in `backend/.env.example`. The Go backend loads `.env` from the working directory / executable directory (existing process env wins).
 
 - `API_KEY` — shared by backend, web pages, and display page.
-- `HOST=0.0.0.0` — listen on all LAN interfaces (default `127.0.0.1` when unset; use `127.0.0.1` behind a local reverse proxy).
+- `HOST=0.0.0.0` — listen on all LAN interfaces (default `127.0.0.1` when unset).
+- `DB_FILE=./data/pemanggilan.db` — SQLite database file.
+- `DATA_FILE=./data/pemanggilan.json` — legacy JSON snapshot imported when DB is new.
 - `VISIBLE_DELAY_MS=10000` — new or changed `HASIL UJI` rows stay hidden for 10s before entering the list.
-- `SHEET_SOURCE=apps_script` — interim pull through Apps Script Web App `doGet`.
-  - `SHEET_PULL_URL`, `SHEET_PULL_TOKEN`
-  - Deploy `poll.gs` as Web App (Execute as Me, Anyone), set Script Property `PULL_TOKEN` to the same value as `SHEET_PULL_TOKEN`.
-- `SHEET_SOURCE=google_sheets` — final mode through Google Sheets API.
-  - Share the sheet with the service account email as Viewer.
-  - `GOOGLE_APPLICATION_CREDENTIALS=/path/to/service-account.json`, `SHEET_ID=...`, `SHEET_NAME=IDENTIFIKASI`.
+- `SHEET_SOURCE=apps_script` — interim pull through Apps Script Web App `doGet` (`SHEET_PULL_URL`, `SHEET_PULL_TOKEN`; deploy poll.gs as Web App, set Script Property `PULL_TOKEN`).
+- `SHEET_SOURCE=google_sheets` — final mode via Google Sheets API (`GOOGLE_APPLICATION_CREDENTIALS`, `SHEET_ID`, `SHEET_NAME=IDENTIFIKASI`; share sheet to service account as Viewer).
 - `SHEET_PULL_INTERVAL_MS=15000` — pull interval.
 
 ### Sheet pull status
 `GET /api/meta` returns `sync` status (`lastAttemptAt`, `lastSuccessAt`, `lastError`). The operator web shows a sync warning when the pull is failing or stale; the TV display does not show sync warnings.
 
-### Audio routing
-For loudspeaker output, route Windows audio to the mixer/amplifier. To also send audio to HDMI TV, use VoiceMeeter or Windows audio routing; if both outputs play together, check latency/echo.
+## Apps Script
+Paste `apps-script/poll.gs` into the sheet's Apps Script, set Script Property `PULL_TOKEN` for the `doGet` pull endpoint, and deploy as Web App (Execute as Me, Anyone). For the interim local backend mode set `SHEET_SOURCE=apps_script`, `SHEET_PULL_URL` = Web App URL, `SHEET_PULL_TOKEN` = token.
+
+## API key
+Sample key in repo: `panggilan-dev-key-2026-change-me`. Change for production in backend `.env`, Apps Script, and app/web config.

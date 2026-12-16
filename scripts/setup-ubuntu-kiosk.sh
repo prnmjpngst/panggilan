@@ -14,8 +14,8 @@ fi
 if ! command -v apt-get >/dev/null 2>&1; then
   fail "Script ini untuk Ubuntu/Debian (apt-get tidak ditemukan)."
 fi
-if [ ! -f "$BACKEND_DIR/package.json" ] || [ ! -f "$BACKEND_DIR/src/index.js" ]; then
-  fail "Folder backend tidak ditemukan di $BACKEND_DIR"
+if [ ! -f "$BACKEND_DIR/go.mod" ] || [ ! -f "$BACKEND_DIR/main.go" ]; then
+  fail "Source Go backend tidak ditemukan di $BACKEND_DIR"
 fi
 
 TARGET_USER="${KIOSK_USER:-${SUDO_USER:-}}"
@@ -41,7 +41,7 @@ apt-get install -y --no-install-recommends \
   curl ca-certificates gnupg fonts-dejavu-core \
   xserver-xorg xserver-xorg-legacy xinit x11-xserver-utils \
   openbox unclutter \
-  nodejs npm \
+  golang-go \
   alsa-utils pulseaudio pulseaudio-utils
 
 # Add the kiosk user to device groups when present.
@@ -65,12 +65,10 @@ if ! command -v google-chrome >/dev/null 2>&1 && [ ! -x /usr/bin/google-chrome ]
 fi
 command -v google-chrome >/dev/null 2>&1 || [ -x /usr/bin/google-chrome ] || fail "google-chrome tidak ditemukan setelah instalasi."
 
-# Prepare backend deps and .env as the kiosk user.
+# Build Go backend as the kiosk user.
 BACKEND_Q="$(printf '%q' "$BACKEND_DIR")"
-if [ ! -d "$BACKEND_DIR/node_modules" ]; then
-  log "Menginstal dependensi backend sebagai $TARGET_USER..."
-  runuser -u "$TARGET_USER" -- bash -c "cd $BACKEND_Q && (npm ci --omit=dev --no-audit --no-fund || npm install --omit=dev --no-audit --no-fund)"
-fi
+log "Membangun backend Go sebagai $TARGET_USER..."
+runuser -u "$TARGET_USER" -- bash -c "cd $BACKEND_Q && go build -o panggilan-backend ."
 runuser -u "$TARGET_USER" -- mkdir -p "$BACKEND_DIR/data"
 
 if [ ! -f "$BACKEND_DIR/.env" ]; then
@@ -82,13 +80,9 @@ fi
 install -m 755 "$SCRIPT_DIR/panggilan-kiosk.sh" /usr/local/bin/panggilan-kiosk.sh
 
 # Backend systemd service.
-NODE_BIN="$(command -v node || true)"
-if [ -z "$NODE_BIN" ]; then
-  NODE_BIN=/usr/bin/node
-fi
 cat > /etc/systemd/system/panggilan-backend.service <<EOF
 [Unit]
-Description=Pemanggilan backend (local network)
+Description=Pemanggilan backend (Go, local network)
 After=network-online.target
 Wants=network-online.target
 
@@ -97,10 +91,9 @@ Type=simple
 User=$TARGET_USER
 Group=$TARGET_GROUP
 WorkingDirectory=$BACKEND_DIR
-ExecStart=$NODE_BIN $BACKEND_DIR/src/index.js
+ExecStart=$BACKEND_DIR/panggilan-backend
 Restart=always
 RestartSec=3
-Environment=NODE_ENV=production
 
 [Install]
 WantedBy=multi-user.target

@@ -11,3 +11,8 @@ player-windows/bin/
 player-windows/obj/
 player-windows/player.config.json
 player-windows/*.user
+backend/panggilan-backend
+backend/panggilan-backend.exe
+backend/data/*.db
+backend/data/*.db-wal
+backend/data/*.db-shm

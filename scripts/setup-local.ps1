@@ -3,24 +3,16 @@ $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent $PSScriptRoot
 $Backend = Join-Path $Root 'backend'
 
-if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
-  throw 'Node.js belum terpasang. Install Node.js 20+ dari https://nodejs.org lalu jalankan script ini lagi.'
-}
-if (-not (Get-Command npm -ErrorAction SilentlyContinue)) {
-  throw 'npm belum terpasang. Install Node.js 20+ dari https://nodejs.org lalu jalankan script ini lagi.'
+if (-not (Get-Command go -ErrorAction SilentlyContinue)) {
+  throw 'Go belum terpasang. Install Go 1.22+ dari https://go.dev/dl lalu jalankan script ini lagi.'
 }
 
-Write-Host "[setup] Node.js $(node -v), npm $(npm -v)"
+Write-Host "[setup] Go $(go version)"
 Push-Location $Backend
 try {
-  Write-Host '[setup] Menginstal dependensi backend...'
-  if (Test-Path 'package-lock.json') {
-    npm ci --omit=dev --no-audit --no-fund
-    if ($LASTEXITCODE -ne 0) { npm install --omit=dev --no-audit --no-fund }
-  } else {
-    npm install --omit=dev --no-audit --no-fund
-  }
-  if ($LASTEXITCODE -ne 0) { throw 'npm install gagal.' }
+  Write-Host '[setup] Membangun backend Go...'
+  go build -o panggilan-backend.exe .
+  if ($LASTEXITCODE -ne 0) { throw 'go build gagal.' }
 
   $envFile = Join-Path $Backend '.env'
   if (-not (Test-Path $envFile)) {
@@ -34,12 +26,12 @@ try {
   }
 
   New-Item -ItemType Directory -Force -Path (Join-Path $Backend 'data') | Out-Null
-  if (-not (Test-Path (Join-Path $Backend 'data/pemanggilan.json'))) {
-    Write-Warning 'data/pemanggilan.json belum ada. Copy snapshot data ke backend/data/pemanggilan.json atau aktifkan SHEET_SOURCE di .env.'
+  if (-not (Test-Path (Join-Path $Backend 'data/pemanggilan.db')) -and -not (Test-Path (Join-Path $Backend 'data/pemanggilan.json'))) {
+    Write-Warning 'data/pemanggilan.db dan snapshot JSON belum ada. Data bisa diisi lewat pull Sheet atau copy snapshot ke backend/data/pemanggilan.json.'
   }
 
   Write-Host '[setup] Instalasi selesai.'
-  Write-Host '[setup] Jalankan: cd backend; npm start'
+  Write-Host '[setup] Jalankan: cd backend; .\panggilan-backend.exe'
   Write-Host '[setup] Operator: http://127.0.0.1:8050/  |  Display: http://127.0.0.1:8050/display.html'
 } finally {
   Pop-Location
