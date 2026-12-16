@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Newtonsoft.Json;
 
 namespace PemanggilanPlayer
@@ -17,6 +18,7 @@ namespace PemanggilanPlayer
         public double ScrollSpeedPxPerSec { get; set; } = 28;
         public int ScrollBottomDwellMs { get; set; } = 5000;
         public double Volume { get; set; } = 1.0;
+        public List<string> AudioOutputs { get; set; } = new List<string>();
 
         public static PlayerConfig Load(string baseDir)
         {
@@ -48,6 +50,11 @@ namespace PemanggilanPlayer
             if (cfg.ScrollBottomDwellMs < 0) cfg.ScrollBottomDwellMs = 0;
             if (cfg.Volume < 0) cfg.Volume = 0;
             if (cfg.Volume > 1) cfg.Volume = 1;
+            if (cfg.AudioOutputs == null) cfg.AudioOutputs = new List<string>();
+            cfg.AudioOutputs = cfg.AudioOutputs
+                .Where(n => !string.IsNullOrWhiteSpace(n))
+                .Select(n => n.Trim())
+                .ToList();
             return cfg;
         }
     }

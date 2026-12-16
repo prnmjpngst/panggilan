@@ -13,30 +13,50 @@
         Closing="Window_Closing">
   <Viewbox Stretch="Uniform">
     <Grid Width="1920" Height="1080" Background="#071A2F">
-      <Grid Margin="42,22,42,19">
-        <Grid.RowDefinitions>
-          <RowDefinition Height="Auto"/>
-          <RowDefinition Height="18"/>
-          <RowDefinition Height="*"/>
-        </Grid.RowDefinitions>
 
-        <TextBlock Grid.Row="0"
-                   Text="INFORMASI KENDARAAN"
-                   HorizontalAlignment="Center"
-                   VerticalAlignment="Center"
-                   FontFamily="Segoe UI"
-                   FontSize="36"
-                   FontWeight="Bold"
-                   Foreground="#FFFFFF"/>
+      <!-- Fixed top header: 10vh of the 1080 stage = 108px -->
+      <Border Height="108"
+              VerticalAlignment="Top"
+              Background="#0D2947"
+              BorderBrush="#1D4870"
+              BorderThickness="0,0,0,1"
+              Panel.ZIndex="50">
+        <Grid Margin="28,0,28,0">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+          </Grid.ColumnDefinitions>
+          <Image x:Name="LogoLeft"
+                 Grid.Column="0"
+                 Height="84"
+                 Stretch="Uniform"
+                 VerticalAlignment="Center"/>
+          <TextBlock Grid.Column="1"
+                     Text="Informasi Hasil Pemeriksaan"
+                     HorizontalAlignment="Center"
+                     VerticalAlignment="Center"
+                     FontFamily="Segoe UI"
+                     FontSize="46"
+                     FontWeight="Bold"
+                     Foreground="#FFFFFF"
+                     TextTrimming="CharacterEllipsis"/>
+          <Image x:Name="LogoRight"
+                 Grid.Column="2"
+                 Height="84"
+                 Stretch="Uniform"
+                 VerticalAlignment="Center"/>
+        </Grid>
+      </Border>
 
-        <Border Grid.Row="2"
-                Background="#0D2947"
+      <Grid Margin="42,126,42,19">
+        <Border Background="#0D2947"
                 BorderBrush="#1D4870"
                 BorderThickness="1"
                 CornerRadius="14">
           <Grid>
             <Grid.RowDefinitions>
-              <RowDefinition Height="76"/>
+              <RowDefinition Height="104"/>
               <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
@@ -47,22 +67,19 @@
                     BorderThickness="0,0,0,1">
               <Grid Margin="26,0,26,0">
                 <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="60"/>
-                  <ColumnDefinition Width="300"/>
-                  <ColumnDefinition Width="380"/>
-                  <ColumnDefinition Width="620"/>
-                  <ColumnDefinition Width="422"/>
+                  <ColumnDefinition Width="80"/>
+                  <ColumnDefinition Width="520"/>
+                  <ColumnDefinition Width="740"/>
+                  <ColumnDefinition Width="442"/>
                 </Grid.ColumnDefinitions>
                 <TextBlock Grid.Column="0" Text="No" HorizontalAlignment="Left" VerticalAlignment="Center"
-                           FontFamily="Segoe UI" FontSize="22" FontWeight="Bold" Foreground="#DBEAFF"/>
-                <TextBlock Grid.Column="1" Text="Nomor Uji" HorizontalAlignment="Left" VerticalAlignment="Center"
-                           FontFamily="Segoe UI" FontSize="22" FontWeight="Bold" Foreground="#DBEAFF"/>
-                <TextBlock Grid.Column="2" Text="Nomor Kendaraan" HorizontalAlignment="Left" VerticalAlignment="Center"
-                           FontFamily="Segoe UI" FontSize="22" FontWeight="Bold" Foreground="#DBEAFF"/>
-                <TextBlock Grid.Column="3" Text="Jenis Kendaraan" HorizontalAlignment="Left" VerticalAlignment="Center"
-                           FontFamily="Segoe UI" FontSize="22" FontWeight="Bold" Foreground="#DBEAFF"/>
-                <TextBlock Grid.Column="4" Text="Hasil Uji" HorizontalAlignment="Center" VerticalAlignment="Center"
-                           FontFamily="Segoe UI" FontSize="22" FontWeight="Bold" Foreground="#DBEAFF"/>
+                           FontFamily="Segoe UI" FontSize="34" FontWeight="Bold" Foreground="#DBEAFF"/>
+                <TextBlock Grid.Column="1" Text="Nomor Kendaraan" HorizontalAlignment="Left" VerticalAlignment="Center"
+                           FontFamily="Segoe UI" FontSize="34" FontWeight="Bold" Foreground="#DBEAFF"/>
+                <TextBlock Grid.Column="2" Text="Jenis Kendaraan" HorizontalAlignment="Left" VerticalAlignment="Center"
+                           FontFamily="Segoe UI" FontSize="34" FontWeight="Bold" Foreground="#DBEAFF"/>
+                <TextBlock Grid.Column="3" Text="Hasil Uji" HorizontalAlignment="Center" VerticalAlignment="Center"
+                           FontFamily="Segoe UI" FontSize="34" FontWeight="Bold" Foreground="#DBEAFF"/>
               </Grid>
             </Border>
 
@@ -78,7 +95,7 @@
                          HorizontalAlignment="Center"
                          VerticalAlignment="Center"
                          FontFamily="Segoe UI"
-                         FontSize="30"
+                         FontSize="44"
                          Foreground="#9FC0DD"/>
             </Grid>
           </Grid>

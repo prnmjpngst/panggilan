@@ -8,5 +8,6 @@
   "RepeatDelayMs": 5000,
   "ScrollSpeedPxPerSec": 28,
   "ScrollBottomDwellMs": 5000,
-  "Volume": 1.0
+  "Volume": 1.0,
+  "AudioOutputs": []
 }

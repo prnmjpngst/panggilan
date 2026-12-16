@@ -8,14 +8,15 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
 namespace PemanggilanPlayer
 {
     public partial class MainWindow : Window
     {
-        private const double RowHeight = 89;
-        private static readonly double[] ColumnWidths = new double[] { 60, 300, 380, 620, 422 };
+        private const double RowHeight = 178;
+        private static readonly double[] ColumnWidths = new double[] { 80, 520, 740, 442 };
 
         private static readonly FontFamily UiFont = new FontFamily("Segoe UI");
         private static readonly SolidColorBrush MutedBrush = BrushOf("#9FC0DD");
@@ -60,8 +61,10 @@ namespace PemanggilanPlayer
         {
             _config = PlayerConfig.Load(AppDomain.CurrentDomain.BaseDirectory);
             InitializeComponent();
+            LoadLogo(LogoLeft, "pemkab-lumajang.png");
+            LoadLogo(LogoRight, "kemenhub-dishub.png");
             _api = new ApiClient(_config.BaseUrl, _config.ApiKey);
-            _audio = new AudioPlayer { Volume = _config.Volume };
+            _audio = new AudioPlayer(_config.Volume, _config.AudioOutputs);
             _state = StateStore.Load();
             if (string.IsNullOrWhiteSpace(_state.DeviceId))
             {
@@ -86,6 +89,32 @@ namespace PemanggilanPlayer
                 try { MonitorHelper.ApplyFullscreen(this, _config.Monitor); }
                 catch (Exception ex) { Log("monitor error: " + ex.Message); }
             };
+        }
+
+        private static void LoadLogo(Image image, string fileName)
+        {
+            try
+            {
+                string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "branding", fileName);
+                if (File.Exists(path))
+                {
+                    BitmapImage bitmap = new BitmapImage();
+                    bitmap.BeginInit();
+                    bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                    bitmap.UriSource = new Uri(Path.GetFullPath(path), UriKind.Absolute);
+                    bitmap.EndInit();
+                    bitmap.Freeze();
+                    image.Source = bitmap;
+                }
+                else
+                {
+                    Log("logo tidak ditemukan: " + path);
+                }
+            }
+            catch (Exception ex)
+            {
+                Log("logo error: " + ex.Message);
+            }
         }
 
         private static SolidColorBrush MakeBrush(Color color)
@@ -117,6 +146,8 @@ namespace PemanggilanPlayer
             {
                 Log("monitor error: " + ex.Message);
             }
+            try { Log("audio: " + _audio.DescribeOutputs()); }
+            catch (Exception ex) { Log("audio describe error: " + ex.Message); }
             Activate();
             UpdateLayout();
             UpdateScrollBounds();
@@ -307,7 +338,7 @@ namespace PemanggilanPlayer
                 if (task.Single)
                 {
                     ShowOverlay(task.Kicker, task.Title, "", false);
-                    bool ok = await _audio.PlayAsync(ResolveAudioUri(task.SingleClip), _cts.Token);
+                    bool ok = await _audio.PlayAsync(ResolveAudioPath(task.SingleClip), _cts.Token);
                     if (!ok) success = false;
                 }
                 else
@@ -382,18 +413,16 @@ namespace PemanggilanPlayer
                 }
                 else if (step is string)
                 {
-                    bool ok = await _audio.PlayAsync(ResolveAudioUri((string)step), ct);
+                    bool ok = await _audio.PlayAsync(ResolveAudioPath((string)step), ct);
                     if (!ok) success = false;
                 }
             }
             return success;
         }
 
-        private Uri ResolveAudioUri(string name)
+        private string ResolveAudioPath(string name)
         {
-            string local = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "audio", name);
-            if (File.Exists(local)) return new Uri(Path.GetFullPath(local), UriKind.Absolute);
-            return new Uri(_config.BaseUrl + "/audio/" + Uri.EscapeDataString(name), UriKind.Absolute);
+            return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "audio", name);
         }
 
         private void ShowOverlay(string kicker, string title, string destination, bool showDestination)
@@ -426,7 +455,7 @@ namespace PemanggilanPlayer
         {
             List<Vehicle> list = items ?? new List<Vehicle>();
             string signature = string.Join("|", list.Select(v =>
-                (v.Id ?? "") + "\u001f" + v.NomorUji + "\u001f" + v.Plate + "\u001f" + v.Jenis + "\u001f" + v.Result));
+                (v.Id ?? "") + "\u001f" + v.Plate + "\u001f" + v.Jenis + "\u001f" + v.Result));
             if (signature == _lastTableSignature) return;
             _lastTableSignature = signature;
 
@@ -447,10 +476,9 @@ namespace PemanggilanPlayer
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(width) });
             }
 
-            AddCell(row, 0, (index + 1).ToString(CultureInfo.InvariantCulture), MutedBrush, 25, FontWeights.SemiBold);
-            AddCell(row, 1, v.NomorUji, MutedBrush, 25, FontWeights.SemiBold);
-            AddCell(row, 2, v.Plate, WhiteBrush, 28, FontWeights.Bold);
-            AddCell(row, 3, string.IsNullOrWhiteSpace(v.Jenis) ? "-" : v.Jenis, MutedBrush, 25, FontWeights.SemiBold);
+            AddCell(row, 0, (index + 1).ToString(CultureInfo.InvariantCulture), MutedBrush, 50, FontWeights.SemiBold);
+            AddCell(row, 1, v.Plate, WhiteBrush, 56, FontWeights.Bold);
+            AddCell(row, 2, string.IsNullOrWhiteSpace(v.Jenis) ? "-" : v.Jenis, MutedBrush, 50, FontWeights.SemiBold);
 
             string result = (v.Result ?? "").Trim();
             string upper = result.ToUpperInvariant();
@@ -476,9 +504,9 @@ namespace PemanggilanPlayer
             {
                 Background = bg,
                 BorderBrush = border,
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(17),
-                Padding = new Thickness(18, 7, 18, 7),
+                BorderThickness = new Thickness(1.5),
+                CornerRadius = new CornerRadius(34),
+                Padding = new Thickness(32, 14, 32, 14),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
                 Child = new TextBlock
@@ -486,11 +514,11 @@ namespace PemanggilanPlayer
                     Text = string.IsNullOrWhiteSpace(result) ? "-" : result,
                     Foreground = fg,
                     FontFamily = UiFont,
-                    FontSize = 19,
+                    FontSize = 38,
                     FontWeight = FontWeights.Bold,
                 },
             };
-            Grid.SetColumn(badge, 4);
+            Grid.SetColumn(badge, 3);
             row.Children.Add(badge);
 
             return new Border

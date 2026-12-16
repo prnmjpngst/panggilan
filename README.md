@@ -53,9 +53,15 @@ The script creates `backend/.env` from `.env.example` only when it does not exis
 ## Windows C# WPF player
 `player-windows/` is a lightweight native Windows player (.NET Framework 4.8 WPF) for the TV display. It replaces the Chrome display player; backend and web operator stay the same.
 
-- No Electron/Chrome; output is `PemanggilanPlayer.exe` (~53 KB) + `Newtonsoft.Json.dll` + bundled `audio/` (~5.7 MB total).
+- No Electron/Chrome/WebView2; output is `PemanggilanPlayer.exe` (~57 KB) + DLLs + bundled `audio/` and `branding/` (~6.5 MB total).
 - Automatically fullscreen on the extended monitor (`Monitor` config: `auto` = non-primary, `primary`, `0`, `1`, or a device name like `DISPLAY2`).
-- Uses WPF `MediaPlayer` (Windows native media) for audio; no browser autoplay restrictions.
+- Fixed 10vh header with Pemkab Lumajang logo (left), "Informasi Hasil Pemeriksaan" (center), Dishub logo (right).
+- Table columns: No, Nomor Kendaraan, Jenis Kendaraan, Hasil Uji; list rows are 200% size.
+- Audio uses NAudio/WASAPI and can play announcements to multiple selected output devices; system/other app audio stays on the Windows default output. Configure `AudioOutputs` in `player.config.json` with Windows playback device friendly-name substrings, for example:
+  ```json
+  "AudioOutputs": ["Bluetooth Speaker 1", "Bluetooth Speaker 2", "LG TV"]
+  ```
+  Empty `AudioOutputs` uses the Windows default playback device. The player logs active devices in `%LOCALAPPDATA%\PemanggilanPlayer\player.log` (`audio: available=[...]`).
 - Scroll table down/up with 5s bottom dwell; overlay for plate + destination; supports `mulai-uji` and `indonesia-raya`.
 - Device ID and processed IDs are stored in `%LOCALAPPDATA%\PemanggilanPlayer\state.json`; log in `player.log`.
 

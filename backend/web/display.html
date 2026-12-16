@@ -27,25 +27,42 @@
     font-family: system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
     cursor: none;
   }
+  .display-header {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 10vh;
+    z-index: 100;
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 1.5vw;
+    padding: 0 2vw;
+    background: linear-gradient(180deg, #0e2f54 0%, #0d2947 100%);
+    border-bottom: 1px solid var(--line);
+    box-shadow: 0 4px 18px rgba(0,0,0,.25);
+  }
+  .header-logo {
+    height: 8.2vh;
+    width: auto;
+    max-width: 12vw;
+    object-fit: contain;
+    display: block;
+  }
+  .header-title {
+    text-align: center;
+    font-size: clamp(22px, 4.2vh, 52px);
+    font-weight: 800;
+    letter-spacing: .04em;
+    color: #fff;
+    white-space: nowrap;
+  }
   #app {
     height: 100vh;
     display: flex;
     flex-direction: column;
-    padding: 2.1vh 2.2vw 1.8vh;
-    gap: 1.3vh;
-  }
-  .screen-header {
-    flex-shrink: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: .4vh 0 .8vh;
-  }
-  .screen-title {
-    font-size: clamp(22px, 3.3vh, 46px);
-    letter-spacing: .14em;
-    font-weight: 800;
-    color: #fff;
+    padding: calc(10vh + 1.6vh) 2.2vw 1.8vh;
   }
   .table-card {
     flex: 1;
@@ -61,17 +78,17 @@
   .table-head,
   .table-row {
     display: grid;
-    grid-template-columns: 0.55fr 1.5fr 2fr 2.3fr 1.35fr;
+    grid-template-columns: 0.4fr 2.2fr 3.1fr 1.75fr;
     align-items: center;
     column-gap: 1.2vw;
     padding: 0 1.4vw;
   }
   .table-head {
     flex-shrink: 0;
-    height: clamp(42px, 7vh, 82px);
+    height: clamp(52px, 9.6vh, 110px);
     background: var(--panel-head);
     border-bottom: 1px solid var(--line);
-    font-size: clamp(14px, 2vh, 28px);
+    font-size: clamp(18px, 3.4vh, 40px);
     font-weight: 700;
     letter-spacing: .03em;
     color: #dbeaff;
@@ -85,13 +102,14 @@
   }
   .table-body { will-change: transform; }
   .table-row {
-    min-height: clamp(48px, 8.2vh, 90px);
+    min-height: clamp(96px, 16.5vh, 190px);
     border-bottom: 1px solid rgba(159,192,221,.14);
-    font-size: clamp(15px, 2.35vh, 33px);
+    font-size: clamp(26px, 4.6vh, 54px);
     font-weight: 600;
   }
   .table-row:nth-child(odd) { background: rgba(255,255,255,.018); }
   .cell-plate {
+    font-size: 1.08em;
     font-weight: 800;
     letter-spacing: .04em;
     color: #fff;
@@ -114,7 +132,7 @@
     min-width: 7.6em;
     padding: .35em 1em;
     border-radius: 999px;
-    font-size: .82em;
+    font-size: .78em;
     font-weight: 800;
     letter-spacing: .03em;
     white-space: nowrap;
@@ -144,7 +162,7 @@
     padding: 8vh 2vw;
     text-align: center;
     color: var(--muted);
-    font-size: clamp(18px, 2.4vh, 32px);
+    font-size: clamp(24px, 4vh, 48px);
   }
   .empty-state.show { display: block; }
 
@@ -227,14 +245,15 @@
 </style>
 </head>
 <body>
+<header class="display-header">
+  <img class="header-logo" src="branding/pemkab-lumajang.png" alt="Pemkab Lumajang">
+  <div class="header-title">Informasi Hasil Pemeriksaan</div>
+  <img class="header-logo" src="branding/kemenhub-dishub.png" alt="Dishub">
+</header>
 <main id="app">
-  <header class="screen-header">
-    <div class="screen-title">INFORMASI KENDARAAN</div>
-  </header>
   <section class="table-card">
     <div class="table-head">
       <div class="col-no">No</div>
-      <div>Nomor Uji</div>
       <div>Nomor Kendaraan</div>
       <div>Jenis Kendaraan</div>
       <div class="col-status">Hasil Uji</div>
@@ -337,7 +356,6 @@ function rowHtml(v, index) {
   const cls = statusClass(res);
   return '<div class="table-row">'
     + '<div class="cell-muted">' + (index + 1) + '</div>'
-    + '<div class="cell-muted">' + esc(nomorUjiFrom(v)) + '</div>'
     + '<div class="cell-plate">' + esc(plateFrom(v)) + '</div>'
     + '<div class="cell-muted">' + esc(jenisFrom(v) || '-') + '</div>'
     + '<div class="cell-status"><span class="badge ' + cls + '">' + esc(res || '-') + '</span></div>'

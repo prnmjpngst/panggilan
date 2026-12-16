@@ -1,111 +1,171 @@
 using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Windows;
-using System.Windows.Media;
+using NAudio.CoreAudioApi;
+using NAudio.Wave;
 
 namespace PemanggilanPlayer
 {
     public sealed class AudioPlayer : IDisposable
     {
-        private readonly MediaPlayer _player = new MediaPlayer();
-        private double _volume = 1.0;
+        private readonly double _volume;
+        private readonly string[] _configuredOutputs;
+        private readonly MMDeviceEnumerator _enumerator = new MMDeviceEnumerator();
 
-        public double Volume
+        public AudioPlayer(double volume, IEnumerable<string> configuredOutputs)
         {
-            get { return _volume; }
-            set
+            _volume = Math.Max(0, Math.Min(1, volume));
+            _configuredOutputs = (configuredOutputs ?? Enumerable.Empty<string>())
+                .Where(n => !string.IsNullOrWhiteSpace(n))
+                .Select(n => n.Trim())
+                .ToArray();
+        }
+
+        public string DescribeOutputs()
+        {
+            try
             {
-                _volume = Math.Max(0, Math.Min(1, value));
-                try { _player.Volume = _volume; } catch { }
+                List<string> names = new List<string>();
+                IEnumerable<MMDevice> devices = _enumerator.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active);
+                foreach (MMDevice device in devices)
+                {
+                    try { names.Add(device.FriendlyName); } finally { device.Dispose(); }
+                }
+                string configured = _configuredOutputs.Length == 0
+                    ? "(default Windows output)"
+                    : string.Join(" | ", _configuredOutputs);
+                return "available=[" + string.Join(" | ", names) + "] configured=" + configured;
+            }
+            catch (Exception ex)
+            {
+                return "enumerate error: " + ex.Message;
             }
         }
 
-        public async Task<bool> PlayAsync(Uri source, CancellationToken ct)
+        private List<MMDevice> ResolveOutputs()
         {
-            if (ct.IsCancellationRequested) return false;
+            List<MMDevice> all = _enumerator
+                .EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active)
+                .ToList();
 
-            TaskCompletionSource<bool> opened = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            TaskCompletionSource<bool> ended = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-
-            EventHandler onOpened = null;
-            EventHandler onEnded = null;
-            EventHandler<ExceptionEventArgs> onFailed = null;
-            onOpened = (s, e) => opened.TrySetResult(true);
-            onEnded = (s, e) => ended.TrySetResult(true);
-            onFailed = (s, e) =>
+            if (_configuredOutputs.Length == 0)
             {
-                opened.TrySetResult(false);
-                ended.TrySetResult(false);
-            };
+                foreach (MMDevice d in all) d.Dispose();
+                return new List<MMDevice>
+                {
+                    _enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia),
+                };
+            }
 
-            _player.MediaOpened += onOpened;
-            _player.MediaEnded += onEnded;
-            _player.MediaFailed += onFailed;
-
-            try
+            List<MMDevice> selected = new List<MMDevice>();
+            foreach (string wanted in _configuredOutputs)
             {
-                try { _player.Stop(); _player.Close(); } catch { }
-                _player.Volume = _volume;
-                _player.Open(source);
-
-                using (ct.Register(() =>
+                MMDevice match = all.FirstOrDefault(d =>
+                    string.Equals(d.FriendlyName, wanted, StringComparison.OrdinalIgnoreCase));
+                if (match == null)
                 {
-                    opened.TrySetCanceled();
-                    ended.TrySetCanceled();
-                    try { _player.Stop(); } catch { }
-                }))
+                    match = all.FirstOrDefault(d =>
+                        d.FriendlyName.IndexOf(wanted, StringComparison.OrdinalIgnoreCase) >= 0);
+                }
+                if (match == null)
                 {
-                    if (!await WaitAsync(opened.Task, 15000)) return false;
-                    _player.Play();
-
-                    int timeoutMs = 300000;
-                    if (_player.NaturalDuration.HasTimeSpan)
-                    {
-                        double durationMs = _player.NaturalDuration.TimeSpan.TotalMilliseconds;
-                        timeoutMs = (int)Math.Min(int.MaxValue, Math.Ceiling(durationMs) + 5000);
-                    }
-
-                    if (!await WaitAsync(ended.Task, timeoutMs))
-                    {
-                        try { _player.Stop(); } catch { }
-                        return false;
-                    }
-                    return true;
+                    StateStore.AppendLog("audio output tidak ditemukan: " + wanted);
+                    continue;
+                }
+                if (!selected.Any(s => string.Equals(s.ID, match.ID, StringComparison.Ordinal)))
+                {
+                    selected.Add(match);
                 }
             }
-            catch
+
+            foreach (MMDevice d in all)
             {
+                if (!selected.Any(s => string.Equals(s.ID, d.ID, StringComparison.Ordinal))) d.Dispose();
+            }
+
+            if (selected.Count == 0)
+            {
+                selected.Add(_enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia));
+            }
+            return selected;
+        }
+
+        public async Task<bool> PlayAsync(string filePath, CancellationToken ct)
+        {
+            if (ct.IsCancellationRequested) return false;
+            if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+            {
+                StateStore.AppendLog("audio file tidak ditemukan: " + filePath);
+                return false;
+            }
+
+            List<MMDevice> devices = null;
+            try
+            {
+                devices = ResolveOutputs();
+                Task<bool>[] tasks = devices.Select(d => PlayOnDeviceAsync(filePath, d, ct)).ToArray();
+                bool[] results = await Task.WhenAll(tasks);
+                return results.All(r => r);
+            }
+            catch (Exception ex)
+            {
+                StateStore.AppendLog("audio error: " + ex.Message);
                 return false;
             }
             finally
             {
-                _player.MediaOpened -= onOpened;
-                _player.MediaEnded -= onEnded;
-                _player.MediaFailed -= onFailed;
+                if (devices != null)
+                {
+                    foreach (MMDevice d in devices)
+                    {
+                        try { d.Dispose(); } catch { }
+                    }
+                }
             }
         }
 
-        private static async Task<bool> WaitAsync(Task<bool> task, int timeoutMs)
-        {
-            Task completed = await Task.WhenAny(task, Task.Delay(Math.Max(1000, timeoutMs)));
-            if (completed != task) return false;
-            return await task;
-        }
-
-        public void Stop()
+        private async Task<bool> PlayOnDeviceAsync(string filePath, MMDevice device, CancellationToken ct)
         {
             try
             {
-                _player.Stop();
-                _player.Close();
+                using (AudioFileReader reader = new AudioFileReader(filePath))
+                using (WasapiOut output = new WasapiOut(device, AudioClientShareMode.Shared, true, 120))
+                {
+                    reader.Volume = (float)_volume;
+                    TaskCompletionSource<bool> stopped = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                    output.PlaybackStopped += (s, e) => stopped.TrySetResult(e.Exception == null);
+                    output.Init(reader);
+                    output.Play();
+
+                    using (ct.Register(() =>
+                    {
+                        stopped.TrySetCanceled();
+                        try { output.Stop(); } catch { }
+                    }))
+                    {
+                        Task completed = await Task.WhenAny(stopped.Task, Task.Delay(600000));
+                        if (completed != stopped.Task)
+                        {
+                            try { output.Stop(); } catch { }
+                            return false;
+                        }
+                        return await stopped.Task;
+                    }
+                }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                StateStore.AppendLog("audio error (" + device.FriendlyName + "): " + ex.Message);
+                return false;
+            }
         }
 
         public void Dispose()
         {
-            Stop();
+            try { _enumerator.Dispose(); } catch { }
         }
     }
 }
