@@ -72,6 +72,32 @@ dotnet build player-windows/PemanggilanPlayer.csproj -c Release
 ```
 Output is in `player-windows/bin/Release/net48/`. Run `PemanggilanPlayer.exe`; copy `player.config.example.json` to `player.config.json` next to the exe if you need to change BaseUrl/ApiKey/DeviceName/Monitor. When using the C# player, set `AUTO_OPEN_DISPLAY=0` in `backend/.env` so Chrome is not opened too.
 
+## Ubuntu Server host (fresh install, no display server)
+The C# WPF player is Windows-only. On Ubuntu, the host uses the Express backend + `display.html` in Chrome kiosk on the TV's HDMI output.
+
+On a fresh Ubuntu Server:
+
+```bash
+# 1) from the repo folder, as a normal user: Node/npm + backend deps + backend/.env
+bash scripts/setup-local.sh
+
+# 2) install minimal X11 display server + Chrome kiosk + backend service (needs sudo)
+sudo bash scripts/setup-ubuntu-kiosk.sh
+# optional: sudo KIOSK_USER=ubuntu bash scripts/setup-ubuntu-kiosk.sh
+
+# 3) reboot to start the kiosk on tty1
+sudo reboot
+```
+
+`setup-ubuntu-kiosk.sh` installs `xserver-xorg`, `xinit`, `openbox`, `unclutter`, `x11-xserver-utils`, `nodejs/npm`, ALSA/PulseAudio, and Google Chrome `.deb`; installs backend dependencies + `.env`; creates `panggilan-backend.service`; enables tty1 autologin and a `.profile` block that starts `/usr/local/bin/panggilan-kiosk.sh` via `startx`. The kiosk script waits for `http://127.0.0.1:8050/health`, disables blanking, launches Chrome kiosk on `http://localhost:8050/display.html` with autoplay allowed.
+
+Notes:
+- TV must be connected by HDMI and visible to the server; check `xrandr`/Xorg logs if the display is not detected.
+- With multiple outputs, make the TV the primary X output (for example with `xrandr --output HDMI-1 --primary` in the kiosk script).
+- Ubuntu audio uses ALSA/PulseAudio; use `pactl set-default-sink ...` / `pactl list short sinks` to select outputs. Multi-device mixing can be done with PulseAudio `module-combine-sink` or PipeWire when needed.
+- Set `AUTO_OPEN_DISPLAY=0` in `backend/.env` when using kiosk autostart so the backend does not try to open another browser.
+- Controls: `systemctl status panggilan-backend`, `journalctl -u panggilan-backend -f`.
+
 ## Local network (PC server + TV display)
 The backend also serves the TV display page and audio clips, so one Windows PC can act as server + player:
 

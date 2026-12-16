@@ -81,3 +81,6 @@ fi
 log "Instalasi selesai."
 log "Jalankan backend: cd backend && npm start"
 log "Operator: http://127.0.0.1:8050/  |  Display: http://127.0.0.1:8050/display.html"
+if [ "$IS_TERMUX" != "1" ] && command -v apt-get >/dev/null 2>&1; then
+  log "Untuk Ubuntu Server sebagai host TV (X11 + Chrome kiosk + backend service), jalankan: sudo bash scripts/setup-ubuntu-kiosk.sh"
+fi
