@@ -497,6 +497,10 @@ function playClip(name) {
     let settled = false;
     let audio = null;
     let timer = null;
+    const resetTimer = ms => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => finish(false), ms);
+    };
     const finish = ok => {
       if (settled) return;
       settled = true;
@@ -505,16 +509,26 @@ function playClip(name) {
         audio.onended = null;
         audio.onerror = null;
         audio.onplaying = null;
+        audio.onloadedmetadata = null;
         try { audio.pause(); } catch (e) {}
       }
       resolve(ok);
     };
+    const armDurationTimer = () => {
+      const dur = audio && Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
+      resetTimer(dur > 0 ? Math.ceil(dur * 1000) + 5000 : 300000);
+    };
     try {
       audio = new Audio('audio/' + encodeURIComponent(name));
-      timer = setTimeout(() => finish(false), 6000);
+      audio.preload = 'auto';
+      resetTimer(15000);
+      audio.onloadedmetadata = armDurationTimer;
+      audio.onplaying = () => {
+        hideAudioUnlock();
+        armDurationTimer();
+      };
       audio.onended = () => finish(true);
       audio.onerror = () => finish(false);
-      audio.onplaying = () => hideAudioUnlock();
       const p = audio.play();
       if (p && typeof p.then === 'function') {
         p.then(() => hideAudioUnlock()).catch(err => {
