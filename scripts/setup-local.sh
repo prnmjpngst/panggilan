@@ -61,9 +61,21 @@ if [ ! -f .env ]; then
     sed -i.bak 's/^API_KEY=.*/API_KEY=panggilan-dev-key-2026-change-me/' .env
     rm -f .env.bak
   fi
-  log ".env dibuat dari .env.example. Edit SHEET_SOURCE/SHEET_PULL_URL atau kredensial Google sesuai kebutuhan."
+  chmod 600 .env 2>/dev/null || true
+  log ".env dibuat dari .env.example (default: SHEET_SOURCE=google_sheets)."
 else
   log ".env sudah ada; tidak ditimpa."
+fi
+
+if grep -q '^SHEET_SOURCE=google_sheets' .env 2>/dev/null; then
+  CRED_PATH="$(grep '^GOOGLE_APPLICATION_CREDENTIALS=' .env | head -1 | cut -d= -f2- | tr -d '"' | tr -d "'")"
+  SHEET_ID_VAL="$(grep '^SHEET_ID=' .env | head -1 | cut -d= -f2- | tr -d '"' | tr -d "'")"
+  if [ -z "$CRED_PATH" ] || [ ! -f "$CRED_PATH" ]; then
+    log "PERINGATAN: GOOGLE_APPLICATION_CREDENTIALS belum menunjuk file JSON yang ada ($CRED_PATH)."
+  fi
+  if [ -z "$SHEET_ID_VAL" ]; then
+    log "PERINGATAN: SHEET_ID masih kosong. Isi Spreadsheet ID dan share sheet ke service account sebagai Viewer."
+  fi
 fi
 
 mkdir -p data

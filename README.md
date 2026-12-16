@@ -99,8 +99,9 @@ Sample values are in `backend/.env.example`. The Go backend loads `.env` from th
 - `DB_FILE=./data/pemanggilan.db` — SQLite database file.
 - `DATA_FILE=./data/pemanggilan.json` — legacy JSON snapshot imported when DB is new.
 - `VISIBLE_DELAY_MS=10000` — new or changed `HASIL UJI` rows stay hidden for 10s before entering the list.
-- `SHEET_SOURCE=apps_script` — interim pull through Apps Script Web App `doGet` (`SHEET_PULL_URL`, `SHEET_PULL_TOKEN`; deploy poll.gs as Web App, set Script Property `PULL_TOKEN`).
-- `SHEET_SOURCE=google_sheets` — final mode via Google Sheets API (`GOOGLE_APPLICATION_CREDENTIALS`, `SHEET_ID`, `SHEET_NAME=IDENTIFIKASI`; share sheet to service account as Viewer).
+- `SHEET_SOURCE=google_sheets` — **default**: pull via Google Sheets API read-only service account. Set `GOOGLE_APPLICATION_CREDENTIALS` (default `/home/aji/.config/panggilan/service-account.json`), `SHEET_ID`, `SHEET_NAME=IDENTIFIKASI`; share the sheet with the service account email as Viewer and enable Google Sheets API.
+- `SHEET_SOURCE=apps_script` — optional interim pull through Apps Script Web App `doGet` (`SHEET_PULL_URL`, `SHEET_PULL_TOKEN`; deploy poll.gs as Web App, set Script Property `PULL_TOKEN`).
+- `SHEET_SOURCE=none` — disable sheet pull (local snapshot only).
 - `SHEET_PULL_INTERVAL_MS=15000` — pull interval.
 
 ### Sheet pull status

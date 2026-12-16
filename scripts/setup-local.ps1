@@ -20,7 +20,7 @@ try {
     $content = Get-Content $envFile -Raw
     $content = $content -replace '(?m)^API_KEY=change-me-in-production\s*$', 'API_KEY=panggilan-dev-key-2026-change-me'
     Set-Content -Path $envFile -Value $content -NoNewline
-    Write-Host '[setup] .env dibuat dari .env.example. Edit SHEET_SOURCE/SHEET_PULL_URL atau kredensial Google sesuai kebutuhan.'
+    Write-Host '[setup] .env dibuat dari .env.example (default: SHEET_SOURCE=google_sheets). Isi GOOGLE_APPLICATION_CREDENTIALS dan SHEET_ID.'
   } else {
     Write-Host '[setup] .env sudah ada; tidak ditimpa.'
   }

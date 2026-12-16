@@ -72,8 +72,18 @@ runuser -u "$TARGET_USER" -- bash -c "cd $BACKEND_Q && go build -o panggilan-bac
 runuser -u "$TARGET_USER" -- mkdir -p "$BACKEND_DIR/data"
 
 if [ ! -f "$BACKEND_DIR/.env" ]; then
-  log "Membuat backend/.env dari .env.example..."
-  runuser -u "$TARGET_USER" -- bash -c "cd $BACKEND_Q && cp .env.example .env && if grep -q '^API_KEY=change-me-in-production' .env; then sed -i.bak 's/^API_KEY=.*/API_KEY=panggilan-dev-key-2026-change-me/' .env && rm -f .env.bak; fi"
+  log "Membuat backend/.env dari .env.example (default: SHEET_SOURCE=google_sheets)..."
+  runuser -u "$TARGET_USER" -- bash -c "cd $BACKEND_Q && cp .env.example .env && if grep -q '^API_KEY=change-me-in-production' .env; then sed -i.bak 's/^API_KEY=.*/API_KEY=panggilan-dev-key-2026-change-me/' .env && rm -f .env.bak; fi && chmod 600 .env"
+fi
+if [ -f "$BACKEND_DIR/.env" ] && grep -q '^SHEET_SOURCE=google_sheets' "$BACKEND_DIR/.env"; then
+  CRED_PATH="$(grep '^GOOGLE_APPLICATION_CREDENTIALS=' "$BACKEND_DIR/.env" | head -1 | cut -d= -f2- | tr -d '"' | tr -d "'")"
+  SHEET_ID_VAL="$(grep '^SHEET_ID=' "$BACKEND_DIR/.env" | head -1 | cut -d= -f2- | tr -d '"' | tr -d "'")"
+  if [ -z "$CRED_PATH" ] || [ ! -f "$CRED_PATH" ]; then
+    log "PERINGATAN: GOOGLE_APPLICATION_CREDENTIALS belum ada ($CRED_PATH). Letakkan service-account.json di path tersebut."
+  fi
+  if [ -z "$SHEET_ID_VAL" ]; then
+    log "PERINGATAN: SHEET_ID masih kosong di backend/.env."
+  fi
 fi
 
 # Install kiosk session script.
