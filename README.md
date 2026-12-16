@@ -57,6 +57,7 @@ The backend also serves the TV display page and audio clips, so one Windows PC c
 - TV display: `http://localhost:8050/display.html`
 - Kiosk launch: Chrome with `--kiosk --autoplay-policy=no-user-gesture-required --app=http://localhost:8050/display.html` on the TV's HDMI display.
 - The display registers itself as a device, polls vehicles/commands, scrolls the active table, shows one overlay for the whole audio playback, and never auto-plays announcements.
+- If you open the display in normal Chrome/Edge instead of kiosk mode, click **Aktifkan Suara** once so the browser allows audio playback; alternatively launch Chrome with `--autoplay-policy=no-user-gesture-required`.
 
 ### Backend config (`backend/.env`)
 Sample values are in `backend/.env.example`. The backend loads `backend/.env` on startup.

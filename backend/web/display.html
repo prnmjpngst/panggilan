@@ -207,6 +207,23 @@
     filter: blur(2px);
     opacity: .35;
   }
+  .audio-unlock {
+    position: fixed;
+    right: 1.5vw;
+    bottom: 1.5vh;
+    z-index: 1200;
+    border: none;
+    border-radius: 999px;
+    padding: 14px 22px;
+    background: #ffd66b;
+    color: #0b1f3a;
+    font: inherit;
+    font-size: clamp(15px, 1.8vh, 22px);
+    font-weight: 800;
+    cursor: pointer;
+    box-shadow: 0 4px 16px rgba(0,0,0,.35);
+  }
+  .audio-unlock.hidden { display: none; }
 </style>
 </head>
 <body>
@@ -239,6 +256,8 @@
     </div>
   </div>
 </div>
+
+<button id="audioUnlock" class="audio-unlock" type="button" onclick="unlockAudio()">🔊 Aktifkan Suara</button>
 
 <script>
 const API = '';
@@ -453,6 +472,26 @@ function buildClips(plate, gagal) {
   return clips;
 }
 
+function hideAudioUnlock() {
+  const el = document.getElementById('audioUnlock');
+  if (el) el.classList.add('hidden');
+}
+function showAudioUnlock() {
+  const el = document.getElementById('audioUnlock');
+  if (el) el.classList.remove('hidden');
+}
+function unlockAudio() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (AudioCtx) {
+      const ctx = new AudioCtx();
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+      setTimeout(() => { try { ctx.close(); } catch (e) {} }, 1000);
+    }
+  } catch (e) {}
+  hideAudioUnlock();
+}
+
 function playClip(name) {
   return new Promise(resolve => {
     let settled = false;
@@ -465,6 +504,7 @@ function playClip(name) {
       if (audio) {
         audio.onended = null;
         audio.onerror = null;
+        audio.onplaying = null;
         try { audio.pause(); } catch (e) {}
       }
       resolve(ok);
@@ -474,8 +514,14 @@ function playClip(name) {
       timer = setTimeout(() => finish(false), 6000);
       audio.onended = () => finish(true);
       audio.onerror = () => finish(false);
+      audio.onplaying = () => hideAudioUnlock();
       const p = audio.play();
-      if (p && typeof p.catch === 'function') p.catch(() => setTimeout(() => finish(false), 200));
+      if (p && typeof p.then === 'function') {
+        p.then(() => hideAudioUnlock()).catch(err => {
+          if (err && err.name === 'NotAllowedError') showAudioUnlock();
+          setTimeout(() => finish(false), 200);
+        });
+      }
     } catch (e) {
       finish(false);
     }
