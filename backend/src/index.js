@@ -2,6 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { startSheetPuller } from './sheet-pull.js';
 
@@ -661,4 +662,58 @@ if (SHEET_SOURCE !== 'none') {
   console.log('[sheet-pull] disabled (SHEET_SOURCE=none)');
 }
 
-app.listen(PORT, HOST, () => console.log(`pemanggilan backend listening on ${HOST}:${PORT}`));
+function wantsAutoOpenDisplay() {
+  const raw = process.env.AUTO_OPEN_DISPLAY;
+  if (raw !== undefined && raw !== '') {
+    return !['0', 'false', 'no', 'off'].includes(String(raw).trim().toLowerCase());
+  }
+  return process.platform === 'win32';
+}
+
+function findChromeExecutable() {
+  const override = process.env.CHROME_PATH;
+  if (override && fs.existsSync(override)) return override;
+  if (process.platform === 'win32') {
+    const roots = [process.env.PROGRAMFILES, process.env['PROGRAMFILES(X86)'], process.env.LOCALAPPDATA].filter(Boolean);
+    for (const root of roots) {
+      const candidate = path.join(root, 'Google', 'Chrome', 'Application', 'chrome.exe');
+      if (fs.existsSync(candidate)) return candidate;
+    }
+  } else if (process.platform === 'darwin') {
+    const candidate = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+    if (fs.existsSync(candidate)) return candidate;
+  } else {
+    for (const candidate of ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser']) {
+      if (fs.existsSync(candidate)) return candidate;
+    }
+  }
+  return null;
+}
+
+function openDisplayBrowser() {
+  if (!wantsAutoOpenDisplay()) return;
+  const openHost = (HOST === '0.0.0.0' || HOST === '::') ? 'localhost' : HOST;
+  const url = process.env.DISPLAY_URL || `http://${openHost}:${PORT}/display.html`;
+  const exe = findChromeExecutable();
+  if (!exe) {
+    console.warn(`[display] Chrome tidak ditemukan; buka manual: ${url}`);
+    return;
+  }
+  const args = process.env.DISPLAY_CHROME_ARGS
+    ? process.env.DISPLAY_CHROME_ARGS.split(/\s+/).filter(Boolean)
+    : ['--incognito', '--autoplay-policy=no-user-gesture-required'];
+  if (!args.some(a => a.startsWith('--app='))) args.push(`--app=${url}`);
+  try {
+    const child = spawn(exe, args, { detached: true, stdio: 'ignore' });
+    child.on('error', err => console.warn('[display] gagal membuka Chrome:', err.message));
+    child.unref();
+    console.log(`[display] membuka Chrome: ${exe} ${args.join(' ')}`);
+  } catch (err) {
+    console.warn('[display] gagal membuka Chrome:', err.message);
+  }
+}
+
+app.listen(PORT, HOST, () => {
+  console.log(`pemanggilan backend listening on ${HOST}:${PORT}`);
+  openDisplayBrowser();
+});
