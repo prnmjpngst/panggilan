@@ -1,0 +1,133 @@
+<Window x:Class="PemanggilanPlayer.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Pemanggilan Player"
+        Width="1920" Height="1080"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        WindowStartupLocation="Manual"
+        ShowInTaskbar="False"
+        Background="#071A2F"
+        Cursor="None"
+        Loaded="Window_Loaded"
+        Closing="Window_Closing">
+  <Viewbox Stretch="Uniform">
+    <Grid Width="1920" Height="1080" Background="#071A2F">
+      <Grid Margin="42,22,42,19">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="18"/>
+          <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <TextBlock Grid.Row="0"
+                   Text="INFORMASI KENDARAAN"
+                   HorizontalAlignment="Center"
+                   VerticalAlignment="Center"
+                   FontFamily="Segoe UI"
+                   FontSize="36"
+                   FontWeight="Bold"
+                   Foreground="#FFFFFF"/>
+
+        <Border Grid.Row="2"
+                Background="#0D2947"
+                BorderBrush="#1D4870"
+                BorderThickness="1"
+                CornerRadius="14">
+          <Grid>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="76"/>
+              <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <Border Grid.Row="0"
+                    Background="#12385F"
+                    CornerRadius="14,14,0,0"
+                    BorderBrush="#1D4870"
+                    BorderThickness="0,0,0,1">
+              <Grid Margin="26,0,26,0">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="60"/>
+                  <ColumnDefinition Width="300"/>
+                  <ColumnDefinition Width="380"/>
+                  <ColumnDefinition Width="620"/>
+                  <ColumnDefinition Width="422"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="No" HorizontalAlignment="Left" VerticalAlignment="Center"
+                           FontFamily="Segoe UI" FontSize="22" FontWeight="Bold" Foreground="#DBEAFF"/>
+                <TextBlock Grid.Column="1" Text="Nomor Uji" HorizontalAlignment="Left" VerticalAlignment="Center"
+                           FontFamily="Segoe UI" FontSize="22" FontWeight="Bold" Foreground="#DBEAFF"/>
+                <TextBlock Grid.Column="2" Text="Nomor Kendaraan" HorizontalAlignment="Left" VerticalAlignment="Center"
+                           FontFamily="Segoe UI" FontSize="22" FontWeight="Bold" Foreground="#DBEAFF"/>
+                <TextBlock Grid.Column="3" Text="Jenis Kendaraan" HorizontalAlignment="Left" VerticalAlignment="Center"
+                           FontFamily="Segoe UI" FontSize="22" FontWeight="Bold" Foreground="#DBEAFF"/>
+                <TextBlock Grid.Column="4" Text="Hasil Uji" HorizontalAlignment="Center" VerticalAlignment="Center"
+                           FontFamily="Segoe UI" FontSize="22" FontWeight="Bold" Foreground="#DBEAFF"/>
+              </Grid>
+            </Border>
+
+            <Grid Grid.Row="1" x:Name="TableViewport" ClipToBounds="True" Margin="26,0,26,0">
+              <StackPanel x:Name="RowsPanel" VerticalAlignment="Top">
+                <StackPanel.RenderTransform>
+                  <TranslateTransform x:Name="ScrollTransform"/>
+                </StackPanel.RenderTransform>
+              </StackPanel>
+              <TextBlock x:Name="EmptyText"
+                         Text="Tidak ada kendaraan yang belum selesai"
+                         Visibility="Collapsed"
+                         HorizontalAlignment="Center"
+                         VerticalAlignment="Center"
+                         FontFamily="Segoe UI"
+                         FontSize="30"
+                         Foreground="#9FC0DD"/>
+            </Grid>
+          </Grid>
+        </Border>
+      </Grid>
+
+      <Grid x:Name="Overlay" Visibility="Collapsed" Panel.ZIndex="10">
+        <Grid.Background>
+          <RadialGradientBrush Center="0.5,0.4" GradientOrigin="0.5,0.4" RadiusX="0.8" RadiusY="0.8">
+            <GradientStop Color="#F01B4B91" Offset="0"/>
+            <GradientStop Color="#FC040E1C" Offset="1"/>
+          </RadialGradientBrush>
+        </Grid.Background>
+        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+          <TextBlock x:Name="OverlayKicker"
+                     Text="PANGGILAN"
+                     HorizontalAlignment="Center"
+                     FontFamily="Segoe UI"
+                     FontSize="40"
+                     FontWeight="Bold"
+                     Foreground="#A9D1FF"/>
+          <TextBlock x:Name="OverlayPlate"
+                     Text=""
+                     HorizontalAlignment="Center"
+                     Margin="0,18,0,0"
+                     FontFamily="Segoe UI"
+                     FontSize="150"
+                     FontWeight="Black"
+                     Foreground="#FFFFFF"/>
+          <StackPanel x:Name="OverlayDestinationWrap"
+                      HorizontalAlignment="Center"
+                      Margin="0,10,0,0">
+            <TextBlock Text="TUJUAN"
+                       HorizontalAlignment="Center"
+                       FontFamily="Segoe UI"
+                       FontSize="28"
+                       FontWeight="Bold"
+                       Foreground="#A9D1FF"/>
+            <TextBlock x:Name="OverlayDestination"
+                       Text=""
+                       HorizontalAlignment="Center"
+                       Margin="0,8,0,0"
+                       FontFamily="Segoe UI"
+                       FontSize="86"
+                       FontWeight="Black"
+                       Foreground="#FFD66B"/>
+          </StackPanel>
+        </StackPanel>
+      </Grid>
+    </Grid>
+  </Viewbox>
+</Window>

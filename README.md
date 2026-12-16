@@ -50,6 +50,22 @@ powershell -ExecutionPolicy Bypass -File scripts\setup-local.ps1
 
 The script creates `backend/.env` from `.env.example` only when it does not exist, installs backend dependencies, and prints the next commands. Test data is gitignored; copy a snapshot to `backend/data/pemanggilan.json` or configure `SHEET_SOURCE` in `.env`. On Termux run `termux-wake-lock` before starting the server.
 
+## Windows C# WPF player
+`player-windows/` is a lightweight native Windows player (.NET Framework 4.8 WPF) for the TV display. It replaces the Chrome display player; backend and web operator stay the same.
+
+- No Electron/Chrome; output is `PemanggilanPlayer.exe` (~53 KB) + `Newtonsoft.Json.dll` + bundled `audio/` (~5.7 MB total).
+- Automatically fullscreen on the extended monitor (`Monitor` config: `auto` = non-primary, `primary`, `0`, `1`, or a device name like `DISPLAY2`).
+- Uses WPF `MediaPlayer` (Windows native media) for audio; no browser autoplay restrictions.
+- Scroll table down/up with 5s bottom dwell; overlay for plate + destination; supports `mulai-uji` and `indonesia-raya`.
+- Device ID and processed IDs are stored in `%LOCALAPPDATA%\PemanggilanPlayer\state.json`; log in `player.log`.
+
+Build:
+```powershell
+# From repo root (requires .NET SDK 8; builds net48 exe on Windows or Linux with EnableWindowsTargeting)
+dotnet build player-windows/PemanggilanPlayer.csproj -c Release
+```
+Output is in `player-windows/bin/Release/net48/`. Run `PemanggilanPlayer.exe`; copy `player.config.example.json` to `player.config.json` next to the exe if you need to change BaseUrl/ApiKey/DeviceName/Monitor. When using the C# player, set `AUTO_OPEN_DISPLAY=0` in `backend/.env` so Chrome is not opened too.
+
 ## Local network (PC server + TV display)
 The backend also serves the TV display page and audio clips, so one Windows PC can act as server + player:
 

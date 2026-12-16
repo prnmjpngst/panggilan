@@ -7,3 +7,7 @@ backend/.env
 build/
 local.properties*.csv
 IDENTIFIKASI KENDARAAN BERMOTOR.csv
+player-windows/bin/
+player-windows/obj/
+player-windows/player.config.json
+player-windows/*.user
