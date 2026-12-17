@@ -12,6 +12,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -106,6 +107,9 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("POST /api/pause", a.handlePauseSet)
 	mux.HandleFunc("POST /api/queue/clear", a.handleQueueClear)
 	mux.HandleFunc("POST /api/clear", a.handleClear)
+	mux.HandleFunc("GET /api/config", a.handleConfigGet)
+	mux.HandleFunc("POST /api/config/sheet", a.handleConfigSheet)
+	mux.HandleFunc("POST /api/config/google-key", a.handleConfigGoogleKey)
 	mux.HandleFunc("GET /display", a.handleDisplay)
 	mux.HandleFunc("GET /", a.handleStatic)
 
@@ -154,10 +158,11 @@ func (a *App) handleMeta(w http.ResponseWriter, r *http.Request) {
 	if success == nil {
 		success = lastSync
 	}
-	configured := a.cfg.SheetSource != "" && a.cfg.SheetSource != "none"
+	snap := a.cfg.SheetSnapshot()
+	configured := snap.Source != "" && snap.Source != "none"
 	var source *string
 	if configured {
-		s := a.cfg.SheetSource
+		s := snap.Source
 		source = &s
 	}
 	writeJSON(w, http.StatusOK, MetaResponse{
@@ -171,7 +176,7 @@ func (a *App) handleMeta(w http.ResponseWriter, r *http.Request) {
 			LastAttemptAt: attempt,
 			LastSuccessAt: success,
 			LastError:     lastErr,
-			IntervalMs:    a.cfg.SheetPullIntervalMs,
+			IntervalMs:    snap.SheetPullIntervalMs,
 		},
 	})
 }
@@ -182,7 +187,7 @@ func (a *App) handleIngest(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid json")
 		return
 	}
-	stats, err := a.store.ApplyIngest(body, "api", a.cfg.VisibleDelayMs)
+	stats, err := a.store.ApplyIngest(body, "api", a.cfg.SheetSnapshot().VisibleDelayMs)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -567,6 +572,162 @@ func (a *App) handleClear(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func defaultCredentialsPath() string {
+	dir, err := os.UserConfigDir()
+	if err != nil || strings.TrimSpace(dir) == "" {
+		dir, _ = os.Getwd()
+		if strings.TrimSpace(dir) == "" {
+			dir = "."
+		}
+	}
+	return filepath.Join(dir, "panggilan", "service-account.json")
+}
+
+func readServiceAccountEmail(path string) (string, bool) {
+	path = strings.TrimSpace(path)
+	if path == "" {
+		return "", false
+	}
+	info, err := os.Stat(path)
+	if err != nil || info.IsDir() {
+		return "", false
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", true
+	}
+	var sa serviceAccount
+	if err := json.Unmarshal(data, &sa); err != nil {
+		return "", true
+	}
+	return strings.TrimSpace(sa.ClientEmail), true
+}
+
+func (a *App) handleConfigGet(w http.ResponseWriter, r *http.Request) {
+	snap := a.cfg.SheetSnapshot()
+	email, exists := readServiceAccountEmail(snap.GoogleCredentials)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"sheetSource":             snap.Source,
+		"sheetId":                 snap.SheetID,
+		"sheetName":               snap.SheetName,
+		"googleCredentialsPath":   snap.GoogleCredentials,
+		"googleCredentialsExists": exists,
+		"serviceAccountEmail":     email,
+		"sheetPullIntervalMs":     snap.SheetPullIntervalMs,
+		"visibleDelayMs":          snap.VisibleDelayMs,
+	})
+}
+
+func (a *App) handleConfigSheet(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		SheetSource *string `json:"sheetSource"`
+		SheetID     *string `json:"sheetId"`
+		SheetName   *string `json:"sheetName"`
+	}
+	if err := decodeBody(r, &body); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	if body.SheetSource == nil && body.SheetID == nil && body.SheetName == nil {
+		writeError(w, http.StatusBadRequest, "no config fields")
+		return
+	}
+	updates := map[string]string{}
+	if body.SheetSource != nil {
+		src := strings.ToLower(strings.TrimSpace(*body.SheetSource))
+		if src != "google_sheets" && src != "apps_script" && src != "none" {
+			writeError(w, http.StatusBadRequest, "sheetSource tidak valid")
+			return
+		}
+		*body.SheetSource = src
+		updates["SHEET_SOURCE"] = src
+	}
+	if body.SheetID != nil {
+		id := strings.TrimSpace(*body.SheetID)
+		*body.SheetID = id
+		updates["SHEET_ID"] = id
+	}
+	if body.SheetName != nil {
+		name := strings.TrimSpace(*body.SheetName)
+		if name == "" {
+			name = "IDENTIFIKASI"
+		}
+		*body.SheetName = name
+		updates["SHEET_NAME"] = name
+	}
+	if err := UpdateEnvFile(a.cfg.ResolveEnvFile(), updates); err != nil {
+		writeError(w, http.StatusInternalServerError, "gagal menyimpan .env: "+err.Error())
+		return
+	}
+	a.cfg.UpdateSheetSettings(body.SheetSource, body.SheetID, body.SheetName)
+	snap := a.cfg.SheetSnapshot()
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":          true,
+		"sheetSource": snap.Source,
+		"sheetId":     snap.SheetID,
+		"sheetName":   snap.SheetName,
+	})
+}
+
+func (a *App) handleConfigGoogleKey(w http.ResponseWriter, r *http.Request) {
+	data, err := io.ReadAll(io.LimitReader(r.Body, 1024*1024+1))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "gagal membaca file")
+		return
+	}
+	if len(data) > 1024*1024 {
+		writeError(w, http.StatusRequestEntityTooLarge, "file key terlalu besar (maks 1MB)")
+		return
+	}
+	sa, _, err := parseServiceAccountBytes(data)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "file JSON service account tidak valid: "+err.Error())
+		return
+	}
+	snap := a.cfg.SheetSnapshot()
+	target := strings.TrimSpace(snap.GoogleCredentials)
+	if target == "" {
+		target = defaultCredentialsPath()
+	}
+	absTarget, err := filepath.Abs(target)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if err := os.MkdirAll(filepath.Dir(absTarget), 0700); err != nil {
+		writeError(w, http.StatusInternalServerError, "gagal membuat folder key: "+err.Error())
+		return
+	}
+	tmp := absTarget + ".tmp"
+	if err := os.WriteFile(tmp, data, 0600); err != nil {
+		writeError(w, http.StatusInternalServerError, "gagal menulis key: "+err.Error())
+		return
+	}
+	_ = os.Chmod(tmp, 0600)
+	if err := os.Rename(tmp, absTarget); err != nil {
+		_ = os.Remove(absTarget)
+		if err2 := os.Rename(tmp, absTarget); err2 != nil {
+			_ = os.Remove(tmp)
+			writeError(w, http.StatusInternalServerError, "gagal menyimpan key: "+err2.Error())
+			return
+		}
+	}
+	_ = os.Chmod(absTarget, 0600)
+	if err := UpdateEnvFile(a.cfg.ResolveEnvFile(), map[string]string{
+		"GOOGLE_APPLICATION_CREDENTIALS": absTarget,
+	}); err != nil {
+		writeError(w, http.StatusInternalServerError, "gagal menyimpan .env: "+err.Error())
+		return
+	}
+	a.cfg.SetGoogleCredentials(absTarget)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":                      true,
+		"googleCredentialsPath":   absTarget,
+		"googleCredentialsExists": true,
+		"serviceAccountEmail":     strings.TrimSpace(sa.ClientEmail),
+	})
 }
 
 func (a *App) handleDisplay(w http.ResponseWriter, r *http.Request) {

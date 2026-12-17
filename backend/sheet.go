@@ -84,17 +84,17 @@ func httpClient() *http.Client {
 	return &http.Client{Timeout: 15 * time.Second}
 }
 
-func fetchAppsScriptRows(cfg *Config) (IngestPayload, error) {
-	if strings.TrimSpace(cfg.SheetPullURL) == "" {
+func fetchAppsScriptRows(s SheetRuntime) (IngestPayload, error) {
+	if strings.TrimSpace(s.SheetPullURL) == "" {
 		return IngestPayload{}, errors.New("SHEET_PULL_URL belum diatur")
 	}
-	target, err := url.Parse(cfg.SheetPullURL)
+	target, err := url.Parse(s.SheetPullURL)
 	if err != nil {
 		return IngestPayload{}, errors.New("SHEET_PULL_URL tidak valid")
 	}
-	if cfg.SheetPullToken != "" {
+	if s.SheetPullToken != "" {
 		q := target.Query()
-		q.Set("token", cfg.SheetPullToken)
+		q.Set("token", s.SheetPullToken)
 		target.RawQuery = q.Encode()
 	}
 	req, err := http.NewRequest(http.MethodGet, target.String(), nil)
@@ -140,6 +140,10 @@ func parseServiceAccount(path string) (*serviceAccount, *rsa.PrivateKey, error) 
 	if err != nil {
 		return nil, nil, fmt.Errorf("gagal membaca kredensial Google: %w", err)
 	}
+	return parseServiceAccountBytes(data)
+}
+
+func parseServiceAccountBytes(data []byte) (*serviceAccount, *rsa.PrivateKey, error) {
 	var sa serviceAccount
 	if err := json.Unmarshal(data, &sa); err != nil {
 		return nil, nil, errors.New("kredensial Google bukan JSON valid")
@@ -201,7 +205,7 @@ func makeGoogleAssertion(sa *serviceAccount, key *rsa.PrivateKey, tokenURL strin
 	return unsigned + "." + b64url(sig), nil
 }
 
-func getGoogleAccessToken(cfg *Config, cache *googleTokenCache) (string, error) {
+func getGoogleAccessToken(s SheetRuntime, cache *googleTokenCache) (string, error) {
 	now := time.Now()
 	if cache != nil {
 		cache.mu.Lock()
@@ -212,14 +216,14 @@ func getGoogleAccessToken(cfg *Config, cache *googleTokenCache) (string, error) 
 		}
 		cache.mu.Unlock()
 	}
-	sa, key, err := parseServiceAccount(cfg.GoogleCredentials)
+	sa, key, err := parseServiceAccount(s.GoogleCredentials)
 	if err != nil {
 		return "", err
 	}
-	if cfg.GoogleTokenURL == "" {
+	if s.GoogleTokenURL == "" {
 		return "", errors.New("GOOGLE_TOKEN_URL belum diatur")
 	}
-	assertion, err := makeGoogleAssertion(sa, key, cfg.GoogleTokenURL, now)
+	assertion, err := makeGoogleAssertion(sa, key, s.GoogleTokenURL, now)
 	if err != nil {
 		return "", err
 	}
@@ -227,7 +231,7 @@ func getGoogleAccessToken(cfg *Config, cache *googleTokenCache) (string, error) 
 		"grant_type": {"urn:ietf:params:oauth:grant-type:jwt-bearer"},
 		"assertion":  {assertion},
 	}
-	req, err := http.NewRequest(http.MethodPost, cfg.GoogleTokenURL, strings.NewReader(form.Encode()))
+	req, err := http.NewRequest(http.MethodPost, s.GoogleTokenURL, strings.NewReader(form.Encode()))
 	if err != nil {
 		return "", err
 	}
@@ -283,24 +287,24 @@ func getGoogleAccessToken(cfg *Config, cache *googleTokenCache) (string, error) 
 	return tokResp.AccessToken, nil
 }
 
-func fetchGoogleSheetsRows(cfg *Config, cache *googleTokenCache) (IngestPayload, error) {
-	if strings.TrimSpace(cfg.GoogleCredentials) == "" {
+func fetchGoogleSheetsRows(s SheetRuntime, cache *googleTokenCache) (IngestPayload, error) {
+	if strings.TrimSpace(s.GoogleCredentials) == "" {
 		return IngestPayload{}, errors.New("GOOGLE_APPLICATION_CREDENTIALS belum diatur")
 	}
-	if strings.TrimSpace(cfg.SheetID) == "" {
+	if strings.TrimSpace(s.SheetID) == "" {
 		return IngestPayload{}, errors.New("SHEET_ID belum diatur")
 	}
-	if strings.TrimSpace(cfg.SheetName) == "" {
+	if strings.TrimSpace(s.SheetName) == "" {
 		return IngestPayload{}, errors.New("SHEET_NAME belum diatur")
 	}
-	accessToken, err := getGoogleAccessToken(cfg, cache)
+	accessToken, err := getGoogleAccessToken(s, cache)
 	if err != nil {
 		return IngestPayload{}, err
 	}
-	rangeName := "'" + strings.ReplaceAll(cfg.SheetName, "'", "''") + "'"
+	rangeName := "'" + strings.ReplaceAll(s.SheetName, "'", "''") + "'"
 	valuesURL := fmt.Sprintf("%s/spreadsheets/%s/values/%s?valueRenderOption=FORMATTED_VALUE&dateTimeRenderOption=FORMATTED_STRING",
-		strings.TrimRight(cfg.GoogleSheetsAPIBase, "/"),
-		url.PathEscape(cfg.SheetID),
+		strings.TrimRight(s.GoogleSheetsAPIBase, "/"),
+		url.PathEscape(s.SheetID),
 		url.PathEscape(rangeName),
 	)
 	req, err := http.NewRequest(http.MethodGet, valuesURL, nil)
@@ -354,35 +358,44 @@ func fetchGoogleSheetsRows(cfg *Config, cache *googleTokenCache) (IngestPayload,
 		}
 		rows = append(rows, obj)
 	}
-	return normalizePullPayload(headers, rows, cfg.SheetKeyColumn)
+	return normalizePullPayload(headers, rows, s.SheetKeyColumn)
 }
 
 func StartSheetPuller(cfg *Config, store *Store) error {
-	source := strings.ToLower(strings.TrimSpace(cfg.SheetSource))
-	if source == "" || source == "none" {
+	initial := cfg.SheetSnapshot()
+	initialSource := strings.ToLower(strings.TrimSpace(initial.Source))
+	if initialSource == "" || initialSource == "none" {
 		log.Println("[sheet-pull] disabled (SHEET_SOURCE=none)")
-		return nil
-	}
-	if source != "apps_script" && source != "google_sheets" {
-		return fmt.Errorf("SHEET_SOURCE tidak dikenal: %s", source)
 	}
 	cache := &googleTokenCache{}
 	go func() {
 		for {
+			snap := cfg.SheetSnapshot()
+			intervalMs := snap.SheetPullIntervalMs
+			if intervalMs < 1000 {
+				intervalMs = 1000
+			}
+			source := strings.ToLower(strings.TrimSpace(snap.Source))
+			if source == "" || source == "none" {
+				time.Sleep(time.Duration(intervalMs) * time.Millisecond)
+				continue
+			}
 			attemptNow := formatISO(time.Now())
 			_ = store.MarkSyncAttempt(attemptNow)
 			var payload IngestPayload
 			var err error
 			if source == "google_sheets" {
-				payload, err = fetchGoogleSheetsRows(cfg, cache)
+				payload, err = fetchGoogleSheetsRows(snap, cache)
+			} else if source == "apps_script" {
+				payload, err = fetchAppsScriptRows(snap)
 			} else {
-				payload, err = fetchAppsScriptRows(cfg)
+				err = fmt.Errorf("SHEET_SOURCE tidak dikenal: %s", snap.Source)
 			}
 			if err != nil {
 				_ = store.MarkSyncError(attemptNow, err.Error())
 				log.Printf("[sheet-pull] error: %v", err)
 			} else {
-				stats, ingestErr := store.ApplyIngest(payload, source, cfg.VisibleDelayMs)
+				stats, ingestErr := store.ApplyIngest(payload, source, snap.VisibleDelayMs)
 				if ingestErr != nil {
 					_ = store.MarkSyncError(attemptNow, ingestErr.Error())
 					log.Printf("[sheet-pull] error: %v", ingestErr)
@@ -393,7 +406,7 @@ func StartSheetPuller(cfg *Config, store *Store) error {
 						source, stats.Received, stats.Created, stats.Updated, stats.Held, stats.Total)
 				}
 			}
-			time.Sleep(time.Duration(cfg.SheetPullIntervalMs) * time.Millisecond)
+			time.Sleep(time.Duration(intervalMs) * time.Millisecond)
 		}
 	}()
 	return nil

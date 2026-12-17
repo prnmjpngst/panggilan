@@ -50,12 +50,12 @@ type Device struct {
 }
 
 type SyncStatus struct {
-	Configured     bool    `json:"configured"`
-	Source         *string `json:"source"`
-	LastAttemptAt  *string `json:"lastAttemptAt"`
-	LastSuccessAt  *string `json:"lastSuccessAt"`
-	LastError      *string `json:"lastError"`
-	IntervalMs     int     `json:"intervalMs"`
+	Configured    bool    `json:"configured"`
+	Source        *string `json:"source"`
+	LastAttemptAt *string `json:"lastAttemptAt"`
+	LastSuccessAt *string `json:"lastSuccessAt"`
+	LastError     *string `json:"lastError"`
+	IntervalMs    int     `json:"intervalMs"`
 }
 
 type MetaResponse struct {

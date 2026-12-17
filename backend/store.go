@@ -26,7 +26,7 @@ type rowScanner interface {
 }
 
 type Store struct {
-	db *sql.DB
+	db  *sql.DB
 	cfg *Config
 }
 
@@ -883,13 +883,13 @@ func (s *Store) SetEvaluation(id string, evaluation json.RawMessage, now string)
 }
 
 type legacyState struct {
-	Headers  []string                     `json:"headers"`
-	Rows     map[string]json.RawMessage   `json:"rows"`
-	Order    []string                     `json:"order"`
-	LastSync *string                      `json:"lastSync"`
-	Commands []Command                    `json:"commands"`
-	Devices  map[string]Device            `json:"devices"`
-	Paused   bool                         `json:"paused"`
+	Headers  []string                   `json:"headers"`
+	Rows     map[string]json.RawMessage `json:"rows"`
+	Order    []string                   `json:"order"`
+	LastSync *string                    `json:"lastSync"`
+	Commands []Command                  `json:"commands"`
+	Devices  map[string]Device          `json:"devices"`
+	Paused   bool                       `json:"paused"`
 }
 
 func (s *Store) importLegacyIfNeeded(path string) error {

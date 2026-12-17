@@ -70,10 +70,16 @@
   /* Config modal */
   .modal-backdrop { display:none; position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:1100; align-items:center; justify-content:center; padding:16px; }
   .modal-backdrop.open { display:flex; }
-  .modal { background:#fff; border-radius:14px; padding:20px; width:100%; max-width:400px; }
+  .modal { background:#fff; border-radius:14px; padding:20px; width:100%; max-width:460px; max-height:90vh; overflow-y:auto; }
   .modal h2 { margin:0 0 8px; font-size:18px; }
   .modal label { display:block; font-size:13px; color:var(--muted); margin:14px 0 4px; }
-  .modal select { width:100%; padding:8px 10px; border:1px solid var(--line); border-radius:6px; font-size:14px; }
+  .modal select, .modal input[type="text"] { width:100%; padding:8px 10px; border:1px solid var(--line); border-radius:6px; font-size:14px; }
+  .modal-section { font-size:12px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); margin:18px 0 2px; font-weight:700; }
+  .key-row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .key-row button { font-size:13px; padding:7px 10px; }
+  .key-status { font-size:12px; color:var(--muted); overflow-wrap:anywhere; }
+  .key-status.ok { color:var(--ok); }
+  .key-status.err { color:var(--danger); }
   .modal-actions { display:flex; gap:8px; justify-content:flex-end; margin-top:20px; }
 
   /* Responsive */
@@ -168,6 +174,26 @@
       <option value="30">30</option>
       <option value="60">60</option>
     </select>
+
+    <div class="modal-section">Sinkronisasi Sheet</div>
+    <label for="configSheetSource">Sumber Sheet</label>
+    <select id="configSheetSource">
+      <option value="google_sheets">Google Sheets API (Service Account)</option>
+      <option value="apps_script">Apps Script Web App</option>
+      <option value="none">Nonaktif</option>
+    </select>
+    <label for="configSheetId">Spreadsheet ID</label>
+    <input id="configSheetId" type="text" placeholder="ID dari URL docs.google.com/spreadsheets/d/...">
+    <label for="configSheetName">Nama Sheet</label>
+    <input id="configSheetName" type="text" placeholder="IDENTIFIKASI">
+    <label>Service Account JSON Key</label>
+    <div class="key-row">
+      <input id="configKeyFile" type="file" accept=".json,application/json" style="display:none" onchange="uploadKeyFile(event)">
+      <button class="ghost" type="button" onclick="document.getElementById('configKeyFile').click()">Pilih file JSON...</button>
+      <span id="configKeyStatus" class="key-status">Memuat...</span>
+    </div>
+    <div id="configKeyPath" class="key-status"></div>
+
     <div class="modal-actions">
       <button class="ghost" onclick="closeConfigModal()">Batal</button>
       <button onclick="saveConfig()">Simpan</button>
@@ -277,15 +303,91 @@ async function openConfigModal(){
   try { fillSelect(sel, await fetchDevices(), defaultDeviceId); }
   catch(e){ fillSelect(sel, [], defaultDeviceId); }
   document.getElementById('configModal').classList.add('open');
+
+  const statusEl = document.getElementById('configKeyStatus');
+  const pathEl = document.getElementById('configKeyPath');
+  statusEl.className = 'key-status';
+  statusEl.textContent = 'Memuat...';
+  pathEl.textContent = '';
+  try {
+    const c = await api('/api/config');
+    document.getElementById('configSheetSource').value = c.sheetSource || 'google_sheets';
+    document.getElementById('configSheetId').value = c.sheetId || '';
+    document.getElementById('configSheetName').value = c.sheetName || 'IDENTIFIKASI';
+    if (c.googleCredentialsExists) {
+      statusEl.className = 'key-status ok';
+      statusEl.textContent = c.serviceAccountEmail ? ('File key ada: ' + c.serviceAccountEmail) : 'File key sudah ada';
+    } else {
+      statusEl.className = 'key-status err';
+      statusEl.textContent = 'File key belum ditemukan';
+    }
+    pathEl.textContent = c.googleCredentialsPath ? ('Path: ' + c.googleCredentialsPath) : '';
+  } catch(e) {
+    statusEl.className = 'key-status err';
+    statusEl.textContent = 'Gagal memuat konfigurasi: ' + e.message;
+  }
 }
 function closeConfigModal(){ document.getElementById('configModal').classList.remove('open'); }
-function saveConfig(){
+
+async function uploadKeyFile(ev){
+  const file = ev.target.files && ev.target.files[0];
+  if (!file) return;
+  const statusEl = document.getElementById('configKeyStatus');
+  const pathEl = document.getElementById('configKeyPath');
+  statusEl.className = 'key-status';
+  statusEl.textContent = 'Mengunggah ' + file.name + '...';
+  try {
+    const text = await file.text();
+    const res = await fetch(API + '/api/config/google-key', {
+      method: 'POST',
+      headers: {
+        'X-API-Key': HARDCODED_KEY,
+        'Content-Type': 'application/json',
+        'User-Agent': 'Pemanggila-Web'
+      },
+      body: text
+    });
+    let data = {};
+    try { data = await res.json(); } catch(e) {}
+    if (!res.ok || !data.ok) throw new Error(data.error || ('HTTP ' + res.status));
+    statusEl.className = 'key-status ok';
+    statusEl.textContent = 'Tersimpan' + (data.serviceAccountEmail ? ': ' + data.serviceAccountEmail : '');
+    if (pathEl && data.googleCredentialsPath) pathEl.textContent = 'Path: ' + data.googleCredentialsPath;
+    document.getElementById('configSheetSource').value = 'google_sheets';
+  } catch(e) {
+    statusEl.className = 'key-status err';
+    statusEl.textContent = 'Gagal: ' + e.message;
+  }
+  ev.target.value = '';
+}
+
+async function saveConfig(){
   defaultDeviceId = document.getElementById('configDevice').value;
   lsSet(LS.device, defaultDeviceId);
   refreshSec = Number(document.getElementById('configRefresh').value) || 10;
   lsSet(LS.refresh, String(refreshSec));
+
+  const source = document.getElementById('configSheetSource').value;
+  const sheetId = document.getElementById('configSheetId').value.trim();
+  const sheetName = document.getElementById('configSheetName').value.trim() || 'IDENTIFIKASI';
+  if (source === 'google_sheets' && !sheetId) {
+    alert('Spreadsheet ID wajib diisi untuk Google Sheets API.');
+    return;
+  }
+  try {
+    await api('/api/config/sheet', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ sheetSource: source, sheetId: sheetId, sheetName: sheetName })
+    });
+  } catch(e) {
+    alert('Gagal menyimpan konfigurasi sheet: ' + e.message);
+    return;
+  }
+
   startTimer();
   closeConfigModal();
+  refresh();
 }
 function startTimer(){
   clearInterval(timer);

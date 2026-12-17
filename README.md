@@ -104,6 +104,9 @@ Sample values are in `backend/.env.example`. The Go backend loads `.env` from th
 - `SHEET_SOURCE=none` — disable sheet pull (local snapshot only).
 - `SHEET_PULL_INTERVAL_MS=15000` — pull interval.
 
+### Config menu
+The operator web **Konfigurasi** modal can choose the Sheet source, set Spreadsheet ID / Sheet name, and upload the service-account JSON key directly (file picker). The backend validates the key JSON, writes it to `GOOGLE_APPLICATION_CREDENTIALS` with mode 0600, updates `.env`, and immediately uses the new settings without restart. `GET /api/config` returns only non-secret config info (path, existence, service account email); private key content is never returned.
+
 ### Sheet pull status
 `GET /api/meta` returns `sync` status (`lastAttemptAt`, `lastSuccessAt`, `lastError`). The operator web shows a sync warning when the pull is failing or stale; the TV display does not show sync warnings.
 

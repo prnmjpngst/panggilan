@@ -6,31 +6,172 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
 type Config struct {
-	Port                  string
-	Host                  string
-	ApiKey                string
-	DataFile              string
-	DBFile                string
-	VisibleDelayMs        int
-	SheetSource           string
-	SheetPullIntervalMs   int
-	SheetKeyColumn        string
-	SheetPullURL          string
-	SheetPullToken        string
-	SheetID               string
-	SheetName             string
-	GoogleCredentials     string
-	GoogleTokenURL        string
-	GoogleSheetsAPIBase   string
-	PlayRequestTTLMs      int
-	SheetWebappURL        string
-	SheetWebappKey        string
-	SheetWebappTimeoutMs  int
-	WebDir                string
+	Port                 string
+	Host                 string
+	ApiKey               string
+	DataFile             string
+	DBFile               string
+	VisibleDelayMs       int
+	SheetSource          string
+	SheetPullIntervalMs  int
+	SheetKeyColumn       string
+	SheetPullURL         string
+	SheetPullToken       string
+	SheetID              string
+	SheetName            string
+	GoogleCredentials    string
+	GoogleTokenURL       string
+	GoogleSheetsAPIBase  string
+	PlayRequestTTLMs     int
+	SheetWebappURL       string
+	SheetWebappKey       string
+	SheetWebappTimeoutMs int
+	WebDir               string
+	EnvFile              string
+	mu                   sync.RWMutex
+}
+
+type SheetRuntime struct {
+	Source              string
+	SheetID             string
+	SheetName           string
+	GoogleCredentials   string
+	GoogleTokenURL      string
+	GoogleSheetsAPIBase string
+	SheetPullURL        string
+	SheetPullToken      string
+	SheetKeyColumn      string
+	VisibleDelayMs      int
+	SheetPullIntervalMs int
+}
+
+func (c *Config) SheetSnapshot() SheetRuntime {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return SheetRuntime{
+		Source:              c.SheetSource,
+		SheetID:             c.SheetID,
+		SheetName:           c.SheetName,
+		GoogleCredentials:   c.GoogleCredentials,
+		GoogleTokenURL:      c.GoogleTokenURL,
+		GoogleSheetsAPIBase: c.GoogleSheetsAPIBase,
+		SheetPullURL:        c.SheetPullURL,
+		SheetPullToken:      c.SheetPullToken,
+		SheetKeyColumn:      c.SheetKeyColumn,
+		VisibleDelayMs:      c.VisibleDelayMs,
+		SheetPullIntervalMs: c.SheetPullIntervalMs,
+	}
+}
+
+func (c *Config) UpdateSheetSettings(source, sheetID, sheetName *string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if source != nil {
+		c.SheetSource = *source
+	}
+	if sheetID != nil {
+		c.SheetID = *sheetID
+	}
+	if sheetName != nil {
+		c.SheetName = *sheetName
+	}
+}
+
+func (c *Config) SetGoogleCredentials(path string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.GoogleCredentials = path
+}
+
+func (c *Config) ResolveEnvFile() string {
+	if strings.TrimSpace(c.EnvFile) != "" {
+		return c.EnvFile
+	}
+	if cwd, err := os.Getwd(); err == nil && cwd != "" {
+		return filepath.Join(cwd, ".env")
+	}
+	return ".env"
+}
+
+func UpdateEnvFile(path string, updates map[string]string) error {
+	if len(updates) == 0 {
+		return nil
+	}
+	if path == "" {
+		path = ".env"
+	}
+	existing := ""
+	if data, err := os.ReadFile(path); err == nil {
+		existing = string(data)
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	lines := strings.Split(existing, "\n")
+	if len(lines) > 0 && lines[len(lines)-1] == "" {
+		lines = lines[:len(lines)-1]
+	}
+	seen := map[string]bool{}
+	for i, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+			continue
+		}
+		idx := strings.Index(trimmed, "=")
+		if idx <= 0 {
+			continue
+		}
+		key := strings.TrimSpace(trimmed[:idx])
+		if val, ok := updates[key]; ok {
+			lines[i] = key + "=" + val
+			seen[key] = true
+		}
+	}
+	keys := make([]string, 0, len(updates))
+	for k := range updates {
+		if !seen[k] {
+			keys = append(keys, k)
+		}
+	}
+	sortStrings(keys)
+	for _, k := range keys {
+		lines = append(lines, k+"="+updates[k])
+	}
+	out := strings.Join(lines, "\n")
+	if !strings.HasSuffix(out, "\n") {
+		out += "\n"
+	}
+	if dir := filepath.Dir(path); dir != "" && dir != "." {
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			return err
+		}
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, []byte(out), 0600); err != nil {
+		return err
+	}
+	_ = os.Chmod(tmp, 0600)
+	if err := os.Rename(tmp, path); err != nil {
+		_ = os.Remove(path)
+		if err2 := os.Rename(tmp, path); err2 != nil {
+			_ = os.Remove(tmp)
+			return err2
+		}
+	}
+	_ = os.Chmod(path, 0600)
+	return nil
+}
+
+func sortStrings(values []string) {
+	for i := 1; i < len(values); i++ {
+		for j := i; j > 0 && values[j] < values[j-1]; j-- {
+			values[j], values[j-1] = values[j-1], values[j]
+		}
+	}
 }
 
 func envString(name, fallback string) string {
@@ -85,7 +226,7 @@ func loadEnvFile(path string) {
 	}
 }
 
-func loadEnvironment() {
+func loadEnvironment() string {
 	cwd, _ := os.Getwd()
 	candidates := []string{filepath.Join(cwd, ".env")}
 	if exe, err := os.Executable(); err == nil {
@@ -96,6 +237,7 @@ func loadEnvironment() {
 		}
 	}
 	seen := map[string]bool{}
+	chosen := ""
 	for _, p := range candidates {
 		abs, err := filepath.Abs(p)
 		if err != nil || seen[abs] {
@@ -104,12 +246,23 @@ func loadEnvironment() {
 		seen[abs] = true
 		if _, err := os.Stat(abs); err == nil {
 			loadEnvFile(abs)
+			if chosen == "" {
+				chosen = abs
+			}
 		}
 	}
+	if chosen == "" {
+		if cwd != "" {
+			chosen = filepath.Join(cwd, ".env")
+		} else {
+			chosen = ".env"
+		}
+	}
+	return chosen
 }
 
 func LoadConfig() *Config {
-	loadEnvironment()
+	envFile := loadEnvironment()
 	cfg := &Config{
 		Port:                 envString("PORT", "8050"),
 		Host:                 envString("HOST", "127.0.0.1"),
@@ -132,6 +285,7 @@ func LoadConfig() *Config {
 		SheetWebappKey:       envString("SHEET_WEBAPP_KEY", ""),
 		SheetWebappTimeoutMs: envInt("SHEET_WEBAPP_TIMEOUT_MS", 15000, 1000),
 		WebDir:               envString("WEB_DIR", ""),
+		EnvFile:              envFile,
 	}
 	if cfg.SheetWebappKey == "" {
 		cfg.SheetWebappKey = cfg.ApiKey
