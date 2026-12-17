@@ -24,6 +24,13 @@ func main() {
 	if err := StartSheetPuller(cfg, store); err != nil {
 		log.Fatalf("[backend-go] %v", err)
 	}
+	if cfg.ServerAudio {
+		if err := StartAudioWorker(cfg, store, app.playback); err != nil {
+			log.Printf("[audio] server audio tidak aktif: %v", err)
+		}
+	} else {
+		log.Println("[audio] server audio worker nonaktif (SERVER_AUDIO=0)")
+	}
 
 	addr := net.JoinHostPort(cfg.Host, cfg.Port)
 	log.Printf("pemanggilan backend (go) listening on %s:%s", cfg.Host, cfg.Port)

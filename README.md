@@ -107,9 +107,22 @@ dotnet build player-windows/PemanggilanPlayer.csproj -c Release
 ```
 Output is in `player-windows/bin/Release/net48/`.
 
+## Server audio + viewer-only display
+To keep announcement audio on the Ubuntu server speaker/amplifier while another computer/TV shows only visuals:
+
+- Set `SERVER_AUDIO=1` in `backend/.env` (default in `.env.example`). The Go backend runs a server audio worker using `mpv` and registers as device `Server Audio` (`server-audio`).
+- Playback state is exposed at `GET /api/playback` (`active`, `kind`, `single`, `plate`, `destination`, `kicker`, `title`, `startedAt`).
+- On the display-only computer open Chrome kiosk:
+  ```text
+  http://<UBUNTU-IP>:8050/display.html?mode=viewer&name=TV%20Display
+  ```
+  Viewer mode does not play audio, does not register a device, and does not claim/confirm announcements; it shows the scrolling table and the overlay from `/api/playback`.
+- Operator **Panggil** / test commands target `Server Audio` (or **Semua**). With `SERVER_AUDIO=1`, do not also run a Windows/WPF player for the same announcements; set `SERVER_AUDIO=0` to use device players instead.
+- Server audio uses `MPV_PATH` (default `mpv`) and optional `MPV_AUDIO_DEVICE` (passed as `--audio-device=...`); `AUDIO_REPEAT_COUNT` / `AUDIO_REPEAT_DELAY_MS` default 2 and 5000ms.
+
 ## Web display / local network
 - Operator web: `http://<HOST-IP>:8050/` (Penguji / Petugas Loket)
-- TV display: `http://localhost:8050/display.html`
+- TV display: `http://localhost:8050/display.html` (device player mode) or `?mode=viewer` for visual-only display
 - Kiosk launch: Chrome with `--kiosk --autoplay-policy=no-user-gesture-required --app=http://localhost:8050/display.html` on the TV HDMI display.
 - The display registers itself as a device, polls vehicles/commands, scrolls the active table, shows one overlay for the whole audio playback, and never auto-plays announcements.
 - If you open the display in normal Chrome/Edge instead of kiosk mode, click **Aktifkan Suara** once so the browser allows audio playback.

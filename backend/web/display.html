@@ -282,6 +282,7 @@
 const API = '';
 const API_KEY = 'panggilan-dev-key-2026-change-me';
 const params = new URLSearchParams(location.search);
+const VIEWER_MODE = params.get('mode') === 'viewer';
 const POLL_MS = Math.max(300, Number(params.get('poll') || 1500) || 1500);
 const REPEAT_COUNT = Math.max(1, Number(params.get('repeat') || 2) || 2);
 const delayParam = params.get('delay');
@@ -680,61 +681,88 @@ async function registerDevice(force = false) {
   });
 }
 
+function applyPlaybackState(state) {
+  if (!state || !state.active) {
+    if (overlayActive) hideOverlay();
+    return;
+  }
+  if (overlayActive) return;
+  if (state.single) {
+    showOverlay({ mode: 'single', kicker: state.kicker || 'INFORMASI', title: state.title || '' });
+  } else {
+    showOverlay({ plate: state.plate || '', destination: state.destination || '' });
+  }
+}
+
 async function tick() {
   if (tickBusy) return;
   tickBusy = true;
   try {
-    try { await registerDevice(); } catch (e) {}
+    if (VIEWER_MODE) {
+      const [vehiclesRes, pb] = await Promise.all([
+        api('/api/vehicles'),
+        api('/api/playback'),
+      ]);
+      renderTable(Array.isArray(vehiclesRes.items) ? vehiclesRes.items : []);
+      applyPlaybackState(pb);
+    } else {
+      try { await registerDevice(); } catch (e) {}
 
-    const meta = await api('/api/meta');
-    const paused = !!meta.paused;
-    const vehiclesRes = await api('/api/vehicles');
-    const vehicles = Array.isArray(vehiclesRes.items) ? vehiclesRes.items : [];
-    renderTable(vehicles);
+      const meta = await api('/api/meta');
+      const paused = !!meta.paused;
+      const vehiclesRes = await api('/api/vehicles');
+      const vehicles = Array.isArray(vehiclesRes.items) ? vehiclesRes.items : [];
+      renderTable(vehicles);
 
-    if (!overlayActive && !paused) {
-      let candidate = null;
+      if (!overlayActive && !paused) {
+        let candidate = null;
 
-      for (const v of vehicles) {
-        if (!v.playRequestedAt) continue;
-        if (v.playTargetDevice && v.playTargetDevice !== deviceId) continue;
-        if (v.playedAt && String(v.playRequestedAt) <= String(v.playedAt)) continue;
-        const playId = String(v.playRequestId || (v.id + ':' + v.playRequestedAt));
-        if (processedPlays.has(playId)) continue;
-        candidate = { kind: 'vehicle', item: v };
-        break;
-      }
-
-      if (!candidate) {
-        const commandsRes = await api('/api/commands?pending=1');
-        const commands = (commandsRes.commands || []).slice().sort((a, b) => {
-          const A = String(a.createdAt || ''), B = String(b.createdAt || '');
-          return A < B ? -1 : A > B ? 1 : 0;
-        });
-        for (const c of commands) {
-          if (c.doneAt) continue;
-          if (c.targetDevice && c.targetDevice !== deviceId) continue;
-          if (processedCommands.has(String(c.id))) continue;
-          candidate = { kind: 'command', item: c };
+        for (const v of vehicles) {
+          if (!v.playRequestedAt) continue;
+          if (v.playTargetDevice && v.playTargetDevice !== deviceId) continue;
+          if (v.playedAt && String(v.playRequestedAt) <= String(v.playedAt)) continue;
+          const playId = String(v.playRequestId || (v.id + ':' + v.playRequestedAt));
+          if (processedPlays.has(playId)) continue;
+          candidate = { kind: 'vehicle', item: v };
           break;
         }
-      }
 
-      if (candidate) {
-        if (candidate.kind === 'vehicle') void playTask(makeVehicleTask(candidate.item));
-        else void playTask(makeCommandTask(candidate.item));
+        if (!candidate) {
+          const commandsRes = await api('/api/commands?pending=1');
+          const commands = (commandsRes.commands || []).slice().sort((a, b) => {
+            const A = String(a.createdAt || ''), B = String(b.createdAt || '');
+            return A < B ? -1 : A > B ? 1 : 0;
+          });
+          for (const c of commands) {
+            if (c.doneAt) continue;
+            if (c.targetDevice && c.targetDevice !== deviceId) continue;
+            if (processedCommands.has(String(c.id))) continue;
+            candidate = { kind: 'command', item: c };
+            break;
+          }
+        }
+
+        if (candidate) {
+          if (candidate.kind === 'vehicle') void playTask(makeVehicleTask(candidate.item));
+          else void playTask(makeCommandTask(candidate.item));
+        }
       }
     }
   } catch (e) {
     // Keep the last table visible when the backend is temporarily unreachable.
   } finally {
     tickBusy = false;
-    setTimeout(tick, POLL_MS);
+    setTimeout(tick, VIEWER_MODE ? Math.min(POLL_MS, 800) : POLL_MS);
   }
 }
 
 // Start
-registerDevice(true).catch(() => {});
+if (VIEWER_MODE) {
+  const audioBtn = document.getElementById('audioUnlock');
+  if (audioBtn) audioBtn.classList.add('hidden');
+} else {
+  registerDevice(true).catch(() => {});
+}
 tick();
 </script>
 </body>

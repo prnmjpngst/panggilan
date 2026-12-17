@@ -68,6 +68,24 @@ fi
 cd "$BACKEND_DIR"
 log "Binary siap: $BACKEND_DIR/panggilan-backend"
 
+if [ "$IS_TERMUX" != "1" ] && ! command -v mpv >/dev/null 2>&1 && command -v apt-get >/dev/null 2>&1; then
+  log "Menginstal mpv untuk server audio..."
+  if [ "$(id -u)" = "0" ]; then
+    apt-get update -y >/dev/null 2>&1 || true
+    apt-get install -y mpv >/dev/null 2>&1 || log "PERINGATAN: gagal menginstal mpv; jalankan: sudo apt install -y mpv"
+  elif command -v sudo >/dev/null 2>&1; then
+    sudo apt-get update -y >/dev/null 2>&1 || true
+    sudo apt-get install -y mpv >/dev/null 2>&1 || log "PERINGATAN: gagal menginstal mpv; jalankan: sudo apt install -y mpv"
+  else
+    log "PERINGATAN: mpv belum terpasang dan sudo tidak tersedia; install mpv manual."
+  fi
+fi
+if command -v mpv >/dev/null 2>&1; then
+  log "mpv siap: $(command -v mpv)"
+else
+  log "PERINGATAN: mpv tidak ditemukan. Server audio membutuhkan mpv (apt install -y mpv)."
+fi
+
 if [ ! -f .env ]; then
   cp .env.example .env
   # Selaraskan API key dengan default dev yang dipakai halaman web/display.

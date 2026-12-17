@@ -23,6 +23,7 @@ var webFiles embed.FS
 type App struct {
 	cfg        *Config
 	store      *Store
+	playback   *PlaybackManager
 	webFS      fs.FS
 	fileServer http.Handler
 }
@@ -41,6 +42,7 @@ func NewApp(cfg *Config, store *Store) (*App, error) {
 	return &App{
 		cfg:        cfg,
 		store:      store,
+		playback:   NewPlaybackManager(),
 		webFS:      webFS,
 		fileServer: http.FileServer(http.FS(webFS)),
 	}, nil
@@ -110,6 +112,7 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("GET /api/config", a.handleConfigGet)
 	mux.HandleFunc("POST /api/config/sheet", a.handleConfigSheet)
 	mux.HandleFunc("POST /api/config/google-key", a.handleConfigGoogleKey)
+	mux.HandleFunc("GET /api/playback", a.handlePlayback)
 	mux.HandleFunc("GET /display", a.handleDisplay)
 	mux.HandleFunc("GET /", a.handleStatic)
 
@@ -605,6 +608,10 @@ func readServiceAccountEmail(path string) (string, bool) {
 	return strings.TrimSpace(sa.ClientEmail), true
 }
 
+func (a *App) handlePlayback(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, a.playback.Get())
+}
+
 func (a *App) handleConfigGet(w http.ResponseWriter, r *http.Request) {
 	snap := a.cfg.SheetSnapshot()
 	email, exists := readServiceAccountEmail(snap.GoogleCredentials)
@@ -617,6 +624,8 @@ func (a *App) handleConfigGet(w http.ResponseWriter, r *http.Request) {
 		"serviceAccountEmail":     email,
 		"sheetPullIntervalMs":     snap.SheetPullIntervalMs,
 		"visibleDelayMs":          snap.VisibleDelayMs,
+		"serverAudio":             a.cfg.ServerAudio,
+		"serverAudioDeviceName":   a.cfg.ServerAudioDeviceName,
 	})
 }
 

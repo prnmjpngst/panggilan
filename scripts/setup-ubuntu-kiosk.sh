@@ -41,6 +41,7 @@ apt-get install -y --no-install-recommends \
   curl ca-certificates gnupg fonts-dejavu-core \
   xserver-xorg xserver-xorg-legacy xinit x11-xserver-utils \
   openbox unclutter \
+  mpv \
   alsa-utils pulseaudio pulseaudio-utils
 
 # Add the kiosk user to device groups when present.
