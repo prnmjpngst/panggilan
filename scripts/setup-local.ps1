@@ -2,17 +2,23 @@ $ErrorActionPreference = 'Stop'
 
 $Root = Split-Path -Parent $PSScriptRoot
 $Backend = Join-Path $Root 'backend'
+$Prebuilt = Join-Path $Backend 'prebuilt\windows-amd64\panggilan-backend.exe'
+$TargetExe = Join-Path $Backend 'panggilan-backend.exe'
 
-if (-not (Get-Command go -ErrorAction SilentlyContinue)) {
-  throw 'Go belum terpasang. Install Go 1.22+ dari https://go.dev/dl lalu jalankan script ini lagi.'
-}
-
-Write-Host "[setup] Go $(go version)"
 Push-Location $Backend
 try {
-  Write-Host '[setup] Membangun backend Go...'
-  go build -o panggilan-backend.exe .
-  if ($LASTEXITCODE -ne 0) { throw 'go build gagal.' }
+  if (Test-Path $Prebuilt) {
+    Write-Host "[setup] Memakai binary Go prebuilt: $Prebuilt"
+    Copy-Item $Prebuilt $TargetExe -Force
+  } else {
+    if (-not (Get-Command go -ErrorAction SilentlyContinue)) {
+      throw 'Go belum terpasang dan binary prebuilt tidak ditemukan. Install Go 1.22+ dari https://go.dev/dl.'
+    }
+    Write-Host "[setup] Go $(go version)"
+    Write-Host '[setup] Membangun backend Go dari source...'
+    go build -o panggilan-backend.exe .
+    if ($LASTEXITCODE -ne 0) { throw 'go build gagal.' }
+  }
 
   $envFile = Join-Path $Backend '.env'
   if (-not (Test-Path $envFile)) {

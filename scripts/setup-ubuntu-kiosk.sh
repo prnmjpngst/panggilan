@@ -41,7 +41,6 @@ apt-get install -y --no-install-recommends \
   curl ca-certificates gnupg fonts-dejavu-core \
   xserver-xorg xserver-xorg-legacy xinit x11-xserver-utils \
   openbox unclutter \
-  golang-go \
   alsa-utils pulseaudio pulseaudio-utils
 
 # Add the kiosk user to device groups when present.
@@ -65,10 +64,22 @@ if ! command -v google-chrome >/dev/null 2>&1 && [ ! -x /usr/bin/google-chrome ]
 fi
 command -v google-chrome >/dev/null 2>&1 || [ -x /usr/bin/google-chrome ] || fail "google-chrome tidak ditemukan setelah instalasi."
 
-# Build Go backend as the kiosk user.
+# Use prebuilt Go backend when available, otherwise build from source.
 BACKEND_Q="$(printf '%q' "$BACKEND_DIR")"
-log "Membangun backend Go sebagai $TARGET_USER..."
-runuser -u "$TARGET_USER" -- bash -c "cd $BACKEND_Q && go build -o panggilan-backend ."
+ARCH="$(dpkg --print-architecture)"
+PREBUILT_BIN="$BACKEND_DIR/prebuilt/linux-$ARCH/panggilan-backend"
+if [ -f "$PREBUILT_BIN" ]; then
+  log "Memakai binary Go prebuilt linux-$ARCH..."
+  install -m 755 "$PREBUILT_BIN" "$BACKEND_DIR/panggilan-backend"
+  chown "$TARGET_USER:$TARGET_GROUP" "$BACKEND_DIR/panggilan-backend"
+else
+  if ! command -v go >/dev/null 2>&1; then
+    log "Go belum ada; menginstal golang-go..."
+    apt-get install -y --no-install-recommends golang-go
+  fi
+  log "Membangun backend Go sebagai $TARGET_USER..."
+  runuser -u "$TARGET_USER" -- bash -c "cd $BACKEND_Q && go build -o panggilan-backend ."
+fi
 runuser -u "$TARGET_USER" -- mkdir -p "$BACKEND_DIR/data"
 
 if [ ! -f "$BACKEND_DIR/.env" ]; then

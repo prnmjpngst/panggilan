@@ -12,47 +12,61 @@ IS_TERMUX=0
 if [ -n "${PREFIX:-}" ] && [ -d "${PREFIX:-}" ] && [ -x "${PREFIX:-}/bin/pkg" ]; then
   IS_TERMUX=1
 fi
+ARCH="$(uname -m 2>/dev/null || echo x86_64)"
+case "$ARCH" in
+  x86_64|amd64) GOARCH_NAME="amd64" ;;
+  aarch64|arm64) GOARCH_NAME="arm64" ;;
+  *) GOARCH_NAME="$ARCH" ;;
+esac
+PREBUILT_BIN="$BACKEND_DIR/prebuilt/linux-$GOARCH_NAME/panggilan-backend"
 
-if ! command -v go >/dev/null 2>&1; then
-  if [ "$IS_TERMUX" = "1" ]; then
-    log "Menginstal Go di Termux..."
-    pkg update -y || true
-    pkg install -y golang
-  elif command -v apt-get >/dev/null 2>&1; then
-    log "Menginstal Go via apt..."
-    if [ "$(id -u)" = "0" ]; then
-      apt-get update -y
-      apt-get install -y golang-go ca-certificates
-    elif command -v sudo >/dev/null 2>&1; then
-      sudo apt-get update -y
-      sudo apt-get install -y golang-go ca-certificates
+if [ "$IS_TERMUX" != "1" ] && [ -x "$PREBUILT_BIN" ]; then
+  log "Memakai binary Go prebuilt: $PREBUILT_BIN"
+  cp "$PREBUILT_BIN" "$BACKEND_DIR/panggilan-backend"
+  chmod +x "$BACKEND_DIR/panggilan-backend"
+else
+  if ! command -v go >/dev/null 2>&1; then
+    if [ "$IS_TERMUX" = "1" ]; then
+      log "Menginstal Go di Termux..."
+      pkg update -y || true
+      pkg install -y golang
+    elif command -v apt-get >/dev/null 2>&1; then
+      log "Menginstal Go via apt..."
+      if [ "$(id -u)" = "0" ]; then
+        apt-get update -y
+        apt-get install -y golang-go ca-certificates
+      elif command -v sudo >/dev/null 2>&1; then
+        sudo apt-get update -y
+        sudo apt-get install -y golang-go ca-certificates
+      else
+        fail "Go belum terpasang dan sudo tidak tersedia. Install Go 1.22+ secara manual."
+      fi
+    elif command -v apk >/dev/null 2>&1; then
+      log "Menginstal Go via apk..."
+      apk add --no-cache go ca-certificates
+    elif command -v dnf >/dev/null 2>&1; then
+      log "Menginstal Go via dnf..."
+      dnf install -y golang ca-certificates
     else
-      fail "Go belum terpasang dan sudo tidak tersedia. Install Go 1.22+ secara manual."
+      fail "Go tidak ditemukan. Install Go 1.22+ lalu jalankan script ini lagi."
     fi
-  elif command -v apk >/dev/null 2>&1; then
-    log "Menginstal Go via apk..."
-    apk add --no-cache go ca-certificates
-  elif command -v dnf >/dev/null 2>&1; then
-    log "Menginstal Go via dnf..."
-    dnf install -y golang ca-certificates
-  else
-    fail "Go tidak ditemukan. Install Go 1.22+ lalu jalankan script ini lagi."
   fi
-fi
 
-command -v go >/dev/null 2>&1 || fail "go masih tidak ditemukan setelah instalasi."
-log "Go $(go version | awk '{print $3}')"
-GO_VER="$(go version | awk '{print $3}' | sed 's/^go//')"
-GO_MAJOR="$(echo "$GO_VER" | cut -d. -f1)"
-GO_MINOR="$(echo "$GO_VER" | cut -d. -f2)"
-if [ "${GO_MAJOR:-0}" -lt 1 ] || { [ "${GO_MAJOR:-0}" -eq 1 ] && [ "${GO_MINOR:-0}" -lt 22 ]; }; then
-  fail "Backend Go membutuhkan Go 1.22+ (terdeteksi: $GO_VER). Upgrade Go terlebih dahulu."
-fi
+  command -v go >/dev/null 2>&1 || fail "go masih tidak ditemukan setelah instalasi."
+  log "Go $(go version | awk '{print $3}')"
+  GO_VER="$(go version | awk '{print $3}' | sed 's/^go//')"
+  GO_MAJOR="$(echo "$GO_VER" | cut -d. -f1)"
+  GO_MINOR="$(echo "$GO_VER" | cut -d. -f2)"
+  if [ "${GO_MAJOR:-0}" -lt 1 ] || { [ "${GO_MAJOR:-0}" -eq 1 ] && [ "${GO_MINOR:-0}" -lt 22 ]; }; then
+    fail "Backend Go membutuhkan Go 1.22+ (terdeteksi: $GO_VER). Upgrade Go terlebih dahulu."
+  fi
 
+  cd "$BACKEND_DIR"
+  log "Membangun backend Go dari source..."
+  go build -o panggilan-backend .
+fi
 cd "$BACKEND_DIR"
-log "Membangun backend Go..."
-go build -o panggilan-backend .
-log "Binary dibuat: $BACKEND_DIR/panggilan-backend"
+log "Binary siap: $BACKEND_DIR/panggilan-backend"
 
 if [ ! -f .env ]; then
   cp .env.example .env

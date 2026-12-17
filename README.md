@@ -11,11 +11,27 @@ Aplikasi pengumuman hasil pemeriksaan kendaraan lewat loudspeaker: backend Go + 
 - `backend/src/` + `backend/package.json` — legacy Node/Express implementation kept for reference.
 
 ## Backend run (Go)
+Prebuilt Go binaries are included in the repo:
+
+```text
+backend/prebuilt/windows-amd64/panggilan-backend.exe
+backend/prebuilt/linux-amd64/panggilan-backend
+```
+
+`scripts/setup-local.sh` / `setup-local.ps1` / `setup-ubuntu-kiosk.sh` use the prebuilt binary automatically when present, so Go is **not** required on the target machine. Go 1.22+ is only needed when rebuilding from source.
+
 ```bash
 cd backend
 cp .env.example .env  # edit API_KEY / SHEET_SOURCE if needed
-go build -o panggilan-backend .
 ./panggilan-backend
+```
+
+On Windows:
+
+```powershell
+cd backend
+Copy-Item .env.example .env
+.\panggilan-backend.exe
 ```
 
 - Default listen: `HOST=127.0.0.1`, `PORT=8050`; set `HOST=0.0.0.0` for LAN.
