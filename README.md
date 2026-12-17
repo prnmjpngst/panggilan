@@ -93,12 +93,19 @@ Notes:
 - Scroll table down/up with 5s bottom dwell; overlay for plate + destination; supports `mulai-uji` and `indonesia-raya`.
 - Device ID and processed IDs are stored in `%LOCALAPPDATA%\PemanggilanPlayer\state.json`; log in `player.log`.
 
-Build:
+Prebuilt WPF (.NET Framework 4.8) player is included:
+
+```text
+player-windows/prebuilt/net48/PemanggilanPlayer.exe
+```
+
+The folder includes all required DLLs, `audio/` and `branding/` (~6.5 MB total). To run it you only need Windows 10/11 with .NET Framework 4.8 (already built in); no .NET SDK or Go is required. Copy `player.config.example.json` to `player.config.json` next to the exe if you need to change BaseUrl/ApiKey/DeviceName/Monitor/AudioOutputs.
+
+Rebuild from source only if you change the C# code (requires .NET SDK 8; builds net48 exe on Windows or Linux with EnableWindowsTargeting):
 ```powershell
-# From repo root (requires .NET SDK 8; builds net48 exe on Windows or Linux with EnableWindowsTargeting)
 dotnet build player-windows/PemanggilanPlayer.csproj -c Release
 ```
-Output is in `player-windows/bin/Release/net48/`. Run `PemanggilanPlayer.exe`; copy `player.config.example.json` to `player.config.json` next to the exe if you need to change BaseUrl/ApiKey/DeviceName/Monitor/AudioOutputs.
+Output is in `player-windows/bin/Release/net48/`.
 
 ## Web display / local network
 - Operator web: `http://<HOST-IP>:8050/` (Penguji / Petugas Loket)
